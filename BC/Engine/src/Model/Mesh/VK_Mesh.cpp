@@ -15,16 +15,13 @@ module VK_Mesh;
 import vulkan;
 import Logger;
 import VkUtil;
+import MathUtil;
 
 namespace {
 
 /* Every section starts on this boundary, so a pointer into the blob satisfies
  * the alignment of the record it addresses. */
 constexpr vk::DeviceSize SECTION_ALIGNMENT = 16;
-
-constexpr vk::DeviceSize alignUp(vk::DeviceSize value) {
-    return (value + SECTION_ALIGNMENT - 1) & ~(SECTION_ALIGNMENT - 1);
-}
 
 /**
  * Byte offsets of one mesh's sections inside its blob.
@@ -39,19 +36,19 @@ struct BlobLayout {
 
 BlobLayout layoutOf(const MeshUploadData& data) {
     BlobLayout layout{};
-    vk::DeviceSize cursor = alignUp(sizeof(Mesh));
+    vk::DeviceSize cursor = alignUp(sizeof(Mesh), SECTION_ALIGNMENT);
 
     layout.meshlets = cursor;
-    cursor = alignUp(cursor + data.meshlets.size() * sizeof(Meshlet));
+    cursor = alignUp(cursor + data.meshlets.size() * sizeof(Meshlet), SECTION_ALIGNMENT);
 
     layout.triangles = cursor;
-    cursor = alignUp(cursor + data.triangles.size() * sizeof(Triangle));
+    cursor = alignUp(cursor + data.triangles.size() * sizeof(Triangle), SECTION_ALIGNMENT);
 
     layout.vertices = cursor;
-    cursor = alignUp(cursor + data.vertices.size() * sizeof(Vertex));
+    cursor = alignUp(cursor + data.vertices.size() * sizeof(Vertex), SECTION_ALIGNMENT);
 
     layout.positions = cursor;
-    cursor = alignUp(cursor + data.positions.size() * sizeof(PositionWord));
+    cursor = alignUp(cursor + data.positions.size() * sizeof(PositionWord), SECTION_ALIGNMENT);
 
     layout.size = cursor;
     return layout;

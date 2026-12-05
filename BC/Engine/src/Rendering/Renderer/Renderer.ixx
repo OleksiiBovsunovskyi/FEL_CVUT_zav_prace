@@ -11,6 +11,7 @@ export module Renderer;
 
 import vulkan;
 import DebugFlags;
+import RendererSettings;
 import VulkanContext;
 import Frame;
 import GPUTypes;
@@ -25,6 +26,7 @@ import TextureManager;
 import RegisteredImage;
 import ComputePass;
 import DeferredRenderer;
+import RenderInputs;
 import SharedResources;
 
 /**
@@ -82,6 +84,9 @@ public:
     
     DebugFlags getDebugFlags() const { return debugFlags_; }
     void setDebugFlags(DebugFlags flags) { debugFlags_ = flags; }
+
+    RendererSettings getSettings() const { return settings_; }
+    void setSettings(RendererSettings settings) { settings_ = settings; }
 private:
     ///Renderers
     ForwardRenderer       forward_;
@@ -113,5 +118,6 @@ private:
 
     DrawFn                draw_;
     DebugFlags            debugFlags_;
+    RendererSettings      settings_;
 
 };

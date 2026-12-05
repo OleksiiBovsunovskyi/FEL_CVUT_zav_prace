@@ -58,6 +58,16 @@ std::optional<EngineDebugFlags> PresentationBridge::takeDebugFlags() {
     return std::exchange(pendingDebugFlags_, std::nullopt);
 }
 
+void PresentationBridge::requestRendererSettings(EngineRendererSettings settings) {
+    std::lock_guard lock(inputMutex_);
+    pendingRendererSettings_ = settings;
+}
+
+std::optional<EngineRendererSettings> PresentationBridge::takeRendererSettings() {
+    std::lock_guard lock(inputMutex_);
+    return std::exchange(pendingRendererSettings_, std::nullopt);
+}
+
 void PresentationBridge::requestStop() {
     {
         std::lock_guard lock(slotMutex_);
@@ -181,6 +191,10 @@ ENGINE_API void engine_mouse_move(AppHandle* app, float dx, float dy) {
 
 ENGINE_API void engine_set_debug_flags(AppHandle* app, EngineDebugFlags flags) {
     if (app) app->bridge.requestDebugFlags(flags);
+}
+
+ENGINE_API void engine_set_renderer_settings(AppHandle* app, EngineRendererSettings settings) {
+    if (app) app->bridge.requestRendererSettings(settings);
 }
 
 ENGINE_API const char* engine_last_error() {

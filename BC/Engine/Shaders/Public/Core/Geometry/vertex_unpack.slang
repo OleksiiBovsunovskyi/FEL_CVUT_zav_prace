@@ -12,7 +12,7 @@ public extension Vertex {
     public float4 unpackTangent() {
         float3 axis0, axis1;
         tangentPlaneAxes(unpackNormal(), axis0, axis1);
-        float angle = float(tangentAngle) / 256.0 * TWO_PI; //TODO: 256 DEPENDS ON THE TANGENT BITS IN THE VERTEX REPRESENTATION
+        float angle = float(tangentAngle) / float(VERTEX_TANGENT_ANGLE_STEPS) * TWO_PI;
         return float4(axis0 * cos(angle) + axis1 * sin(angle), tangentSign != 0 ? -1.0 : 1.0);
     }
 

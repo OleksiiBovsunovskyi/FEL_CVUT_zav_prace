@@ -1,7 +1,14 @@
+module;
+
+#include <array>
+
 export module RendererConfig;
 
 import vulkan;
 export import Resource;
+
+/// Clear colour of the swapchain colour attachment.
+export constexpr std::array<float, 4> COLOR_CLEAR{0.2f, 0.1f, 0.3f, 1.0f};
 
 /// Format of every depth attachment.
 export constexpr vk::Format DEPTH_FORMAT = vk::Format::eD32Sfloat;

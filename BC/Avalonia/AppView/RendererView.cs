@@ -47,6 +47,7 @@ public sealed class RendererView : Control
     private Window? _window;
     private readonly HashSet<byte> _keysDown = new();
     private EngineDebugFlags _debugFlags;
+    private EngineRendererSettings _rendererSettings;
 
     public RendererView()
     {
@@ -83,6 +84,17 @@ public sealed class RendererView : Control
         {
             _debugFlags = value;
             _renderer?.SetDebugFlags(value);
+        }
+    }
+
+    /// <summary>Renderer settings; applied before the next frame, and on renderer start.</summary>
+    public EngineRendererSettings RendererSettings
+    {
+        get => _rendererSettings;
+        set
+        {
+            _rendererSettings = value;
+            _renderer?.SetRendererSettings(value);
         }
     }
 
@@ -180,6 +192,7 @@ public sealed class RendererView : Control
                 OnFrameMetrics,
                 OnRendererStateUpdated);
             _renderer.SetDebugFlags(_debugFlags);
+            _renderer.SetRendererSettings(_rendererSettings);
         }
         catch (Exception ex)
         {

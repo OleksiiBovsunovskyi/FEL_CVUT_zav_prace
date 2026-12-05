@@ -35,31 +35,6 @@ static_assert((DEPTH_COMPARE_OP == vk::CompareOp::eGreater ||
               "DEPTH_CLEAR must be the far plane - 0 for a GREATER compare op, "
               "1 for a LESS one - or every fragment passes the depth test");
 
-/// synchronization2 image layout transition.
-export [[deprecated("Use IResource::Use instead")]]  inline void transitionImage(vk::CommandBuffer cmd, vk::Image image,
-                                   vk::ImageLayout oldLayout, vk::ImageLayout newLayout,
-                                   vk::PipelineStageFlags2 srcStage, vk::AccessFlags2 srcAccess,
-                                   vk::PipelineStageFlags2 dstStage, vk::AccessFlags2 dstAccess,
-                                   vk::ImageAspectFlags aspect = vk::ImageAspectFlagBits::eColor,
-                                   uint32_t baseMipLevel = 0, uint32_t levelCount = 1) {
-    vk::ImageMemoryBarrier2 barrier{};
-    barrier.srcStageMask  = srcStage;
-    barrier.srcAccessMask = srcAccess;
-    barrier.dstStageMask  = dstStage;
-    barrier.dstAccessMask = dstAccess;
-    barrier.oldLayout     = oldLayout;
-    barrier.newLayout     = newLayout;
-    barrier.image         = image;
-    barrier.subresourceRange =
-        vk::ImageSubresourceRange{ aspect, baseMipLevel, levelCount, 0, 1 };
-
-    vk::DependencyInfo dep{};
-    dep.imageMemoryBarrierCount = 1;
-    dep.pImageMemoryBarriers    = &barrier;
-
-    cmd.pipelineBarrier2(dep);
-}
-
 /// synchronization2 barrier covering every buffer write in the given stages.
 export inline void barrier(vk::CommandBuffer cmd,
                            vk::PipelineStageFlags2 srcStage, vk::AccessFlags2 srcAccess,

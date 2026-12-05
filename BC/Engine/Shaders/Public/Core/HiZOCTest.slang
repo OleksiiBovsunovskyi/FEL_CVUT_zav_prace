@@ -45,7 +45,7 @@ public bool isOcludedByHiZ(Sampler2D pyramid, float4x4 hiZViewProj, float4 spher
     //Low and high tex at mip 0
     const uint2 lo   = min(uint2(uvMin * float2(size)), size - 1);
     const uint2 hi   = min(uint2(uvMax * float2(size)), size - 1);
-    //Size of the projceted rect on its largest axis
+    //Size of the projected rect on its largest axis
     const uint  span = max(hi.x - lo.x, hi.y - lo.y) + 1;
     
     const uint mip = min(span <= 1 ? 0 : firstbithigh(span - 1) + 1, mipCount - 1);//ceil(log2(span))

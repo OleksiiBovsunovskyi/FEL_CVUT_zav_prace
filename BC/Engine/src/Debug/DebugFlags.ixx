@@ -4,10 +4,8 @@ export module DebugFlags;
 
 export struct DebugFlags
 {
-    bool ShowMeshlets       = false;
-    bool ShowMeshletSpheres = false;
-    bool DrawNormals        = false;
-    bool ShowVertexPositionSize = false;
-    bool UseHIZOC   = false;
-    bool UseDeferedRenderer = false;
+    bool showMeshlets       = false;
+    bool showMeshletSpheres = false;
+    bool drawNormals        = false;
+    bool showVertexPositionSize = false;
 };

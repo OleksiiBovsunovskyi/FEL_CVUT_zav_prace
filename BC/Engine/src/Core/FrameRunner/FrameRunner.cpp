@@ -1,7 +1,6 @@
 module;
 #include <vulkan/vulkan_core.h>
 
-#include <array>
 #include <cstdint>
 #include <stdexcept>
 #include <string>

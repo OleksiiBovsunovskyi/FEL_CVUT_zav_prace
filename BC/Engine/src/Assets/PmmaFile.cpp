@@ -14,6 +14,7 @@ module;
 module PmmaFile;
 
 import Logger;
+import MathUtil;
 
 namespace fs = std::filesystem;
 
@@ -24,10 +25,6 @@ constexpr uint32_t PMMA_MAGIC   = 0x414d4d50;
 constexpr uint32_t PMMA_VERSION = 4;
     
 constexpr uint64_t SECTION_ALIGNMENT = 16;
-
-constexpr uint64_t alignUp(uint64_t value) {
-    return (value + SECTION_ALIGNMENT - 1) & ~(SECTION_ALIGNMENT - 1);
-}
 
 /// One array inside the blob.
 struct PmmaRange {
@@ -90,7 +87,7 @@ PmmaRange appendSection(std::vector<std::byte>& blob, std::span<const T> values)
     range.count = static_cast<uint32_t>(values.size());
     if (values.empty()) return range;
 
-    blob.resize(alignUp(blob.size()));
+    blob.resize(alignUp(blob.size(), SECTION_ALIGNMENT));
     range.offset = blob.size();
     const std::byte* bytes = reinterpret_cast<const std::byte*>(values.data());
     blob.insert(blob.end(), bytes, bytes + values.size() * sizeof(T));
@@ -166,7 +163,7 @@ bool writePmma(const fs::path& path, const AssetModel& model) {
     std::vector<PmmaTexture> textureTable;
     textureTable.reserve(model.textures.size());
     for (const AssetTexture& texture : model.textures) {
-        blob.resize(alignUp(blob.size()));
+        blob.resize(alignUp(blob.size(), SECTION_ALIGNMENT));
         PmmaTexture record{};
         record.width      = texture.width;
         record.height     = texture.height;
@@ -195,7 +192,8 @@ bool writePmma(const fs::path& path, const AssetModel& model) {
                                    meshTable.size() * sizeof(PmmaMesh) +
                                    materialTable.size() * sizeof(AssetMaterial) +
                                    textureTable.size() * sizeof(PmmaTexture) +
-                                   partTable.size() * sizeof(PmmaPart));
+                                   partTable.size() * sizeof(PmmaPart),
+                                   SECTION_ALIGNMENT);
     header.blobBytes     = blob.size();
     header.version = PMMA_VERSION;
 

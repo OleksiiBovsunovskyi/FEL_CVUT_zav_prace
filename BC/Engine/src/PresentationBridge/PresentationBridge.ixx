@@ -47,7 +47,6 @@ export enum EngineDebugFlagBit : uint32_t {
     ENGINE_DEBUG_SHOW_MESHLETS        = 1u << 0,
     ENGINE_DEBUG_SHOW_MESHLET_SPHERES = 1u << 1,
     ENGINE_DEBUG_DRAW_NORMALS         = 1u << 2,
-    ENGINE_DEBUG_USE_HIZ_OC           = 1u << 3,
     ENGINE_DEBUG_SHOW_VERTEX_POSITION_SIZE = 1u << 4,
 };
 
@@ -56,6 +55,20 @@ export struct EngineDebugFlags {
     uint32_t bits;
 
     [[nodiscard]] bool has(EngineDebugFlagBit bit) const { return (bits & bit) != 0; }
+};
+
+///Probably will go with reflection system
+/// Bit positions inside EngineRendererSettings::bits.
+export enum EngineRendererSettingBit : uint32_t {
+    ENGINE_RENDERER_USE_DEFERRED = 1u << 0,
+    ENGINE_RENDERER_USE_HIZ_OC   = 1u << 1,
+};
+
+/// Renderer settings passed across the C ABI by engine_set_renderer_settings().
+export struct EngineRendererSettings {
+    uint32_t bits;
+
+    [[nodiscard]] bool has(EngineRendererSettingBit bit) const { return (bits & bit) != 0; }
 };
 
 /// Host-supplied callbacks invoked from the native render thread.
@@ -132,6 +145,13 @@ public:
      */
     [[nodiscard]] std::optional<EngineDebugFlags> takeDebugFlags();
 
+    void requestRendererSettings(EngineRendererSettings settings);
+    /**
+     * Takes the renderer settings requested since the last call.
+     * @return std::nullopt when no request arrived since the last call.
+     */
+    [[nodiscard]] std::optional<EngineRendererSettings> takeRendererSettings();
+
     static void setLastError(std::string message);
     [[nodiscard]] static const char* lastError();
 
@@ -143,6 +163,7 @@ private:
     MouseDelta             pendingMouse_{};
     std::optional<vk::Extent2D> requestedExtent_;
     std::optional<EngineDebugFlags> pendingDebugFlags_;
+    std::optional<EngineRendererSettings> pendingRendererSettings_;
 
     mutable std::mutex      slotMutex_;
     std::condition_variable slotCv_;

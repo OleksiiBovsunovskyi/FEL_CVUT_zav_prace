@@ -17,40 +17,31 @@ import ComputePass;
 import Resource;
 import RendererConfig;
 
-namespace {
-
-/// Pyramid mip 0 texels one build_depth_pyramid workgroup covers per side.
-/// Force this agreeing between shader and c++ side
-constexpr uint32_t DEPTH_PYRAMID_TILE = 64;
-
-} // namespace
-
 bool Renderer::init(VulkanContext& ctx, ShaderLoader& shaderLoader,
                     vk::Format colorFormat, vk::Extent2D extent,
                     TextureManager& textures) {
     textures_ = &textures;
     if (!meshDrawResources_.init(ctx, shaderLoader,
                                  "Core/scatter_instances.slang",
-                                 "Core/build_draw_commands.slang", textures.layout()))
+                                 "Core/build_draw_commands.slang", textures.layout())) {
+        destroy();
         return false;
+    }
 
     if (!frameRecord_.init(ctx, "frame")) {
-        meshDrawResources_.destroy();
+        destroy();
         return false;
     }
 
     if (!sharedResources_.init(ctx, extent, textures)) {
-        frameRecord_.destroy();
-        meshDrawResources_.destroy();
+        destroy();
         return false;
     }
-    //TODO: Add mesh shader override. 
+    //TODO: Add mesh shader override.
     if (!forward_.init(ctx, shaderLoader, "Core/Renderer/Forward/forward_mesh.slang",
                        "Core/Renderer/Forward/forward_frag.slang", colorFormat, extent,
                        textures.layout())) {
-        sharedResources_.destroy();
-        frameRecord_.destroy();
-        meshDrawResources_.destroy();
+        destroy();
         return false;
     }
     if (!deferred_.init(ctx, shaderLoader,
@@ -61,19 +52,11 @@ bool Renderer::init(VulkanContext& ctx, ShaderLoader& shaderLoader,
         colorFormat,
         extent,
         textures.layout())) {
-
-        forward_.destroy();
-        sharedResources_.destroy();
-        frameRecord_.destroy();
-        meshDrawResources_.destroy();
+        destroy();
         return false;
     }
     if (!drawStats_.init(ctx)) {
-        deferred_.destroy();
-        forward_.destroy();
-        sharedResources_.destroy();
-        frameRecord_.destroy();
-        meshDrawResources_.destroy();
+        destroy();
         return false;
     }
 
@@ -138,32 +121,37 @@ void Renderer::render(Frame::Recording& recording,
         GPUFrameData{
             .camera       = GPUCameraData{viewProjection, glm::vec4(cameraPosition, 1.0f)},
             .drawCounters = drawStats_.beginFrame(recording, static_cast<uint32_t>(instances.size())),
-            .debugShowMeshlets = debugFlags_.ShowMeshlets,
-            .debugShowMeshletSpheres = debugFlags_.ShowMeshletSpheres,
-            .debugDrawNormals = debugFlags_.DrawNormals,
-            .useHiZOC = debugFlags_.UseHIZOC && depthPyramidBuiltLastFrame_,
-            .debugShowVertexPositionSize = debugFlags_.ShowVertexPositionSize,
+            .debugShowMeshlets = debugFlags_.showMeshlets,
+            .debugShowMeshletSpheres = debugFlags_.showMeshletSpheres,
+            .debugDrawNormals = debugFlags_.drawNormals,
+            .useHiZOC = settings_.bUseHiZOC && depthPyramidBuiltLastFrame_,
+            .debugShowVertexPositionSize = debugFlags_.showVertexPositionSize,
             .hiZViewProj = depthPyramidViewProjection_,
         });
     //Push changed instances to gpu
     const PreparedMeshDraw meshDraw =
         meshDrawResources_.prepare(recording, instances, changed, frame, textures_->set(),
                                    depthPyramid.sampledSlot(), timings_);
-    
-    // Get the depth attachment for the current frame.
-    const vk::RenderingAttachmentInfo depthAttachment =
-        sharedResources_.getDepthAttachment(recording);
 
-    //Mesh shader samples depth pyramid, we need to transition it for the forward pass
+    //Mesh shader samples depth pyramid, we need to transition it for the draw passes
     depthPyramid.image().use(recording.commandBuffer(), DEPTH_PYRAMID_SAMPLED_READ);
-    // Start forward pass
-    //deferred_.render(recording, meshDraw, frame, materials, textures_?  textures_->set():nullptr,
-    //                 sharedResources_, draw_, timings_, depthPyramid.sampledSlot());
-     forward_.render(recording, meshDraw, frame, materials,
-                     textures_ ? textures_->set() : nullptr, depthAttachment, draw_,
-                     timings_, depthPyramid.sampledSlot());
-     //Depth updated, we can update depth pyramid
-    if (debugFlags_.UseHIZOC)
+    const RenderInputs renderInputs{
+        .recording        = recording,
+        .preparedMeshDraw = meshDraw,
+        .frameData        = frame,
+        .materials        = materials,
+        .textureSet       = textures_->set(),
+        .drawCallback     = draw_,
+        .timings          = timings_,
+        .depthPyramidSlot = depthPyramid.sampledSlot(),
+    };
+    if (settings_.bUseDeferred) {
+        deferred_.render(renderInputs, sharedResources_);
+    } else {
+        forward_.render(renderInputs, sharedResources_.getDepthAttachment(recording));
+    }
+    //Depth updated, we can update depth pyramid
+    if (settings_.bUseHiZOC)
     {
         const vk::CommandBuffer cmd = recording.commandBuffer();
         //Set sampled depth image slot
@@ -182,7 +170,7 @@ void Renderer::render(Frame::Recording& recording,
         timings_.mark(cmd, "build depth pyramid end");
         depthPyramidViewProjection_ = viewProjection;
     }
-    depthPyramidBuiltLastFrame_ = debugFlags_.UseHIZOC;
+    depthPyramidBuiltLastFrame_ = settings_.bUseHiZOC;
     
     //Write stat for the frame end
     drawStats_.endFrame(recording);
@@ -194,5 +182,5 @@ bool Renderer::resize(vk::Extent2D extent) {
     depthPyramidBuiltLastFrame_ = false;
     depthPyramidPush_.pyramidMip0Slot = sharedResources_.getDepthPyramid().storageMips().first.value;
     depthPyramidPush_.mipCount        = sharedResources_.getDepthPyramid().storageMips().count;
-    return forward_.resize(extent);
+    return true;
 }

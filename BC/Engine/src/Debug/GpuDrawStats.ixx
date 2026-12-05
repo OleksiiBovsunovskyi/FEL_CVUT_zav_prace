@@ -46,9 +46,6 @@ public:
      */
     void endFrame(Frame::Recording& recording);
 
-    /// Draws the object, meshlet and triangle counters into the current ImGui window.
-    void drawUI() const;
-
 private:
     PerFrameRecord<GPUDrawCounters>    records_;
     /// Slots holding counters of a submitted recording.

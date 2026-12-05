@@ -32,21 +32,15 @@ void ForwardRenderer::destroy() {
     meshDraw_.destroy();
 }
 
-bool ForwardRenderer::resize(vk::Extent2D) {
-    return true;
-}
-
-void ForwardRenderer::render(
-    Frame::Recording& recording, const PreparedMeshDraw& preparedMeshDraw,
-    GpuPtr<GPUFrameData> frameData,
-    GpuPtr<GPUMaterial> materials, vk::DescriptorSet textureSet,
-    const vk::RenderingAttachmentInfo& depthAttachment,
-    const std::function<void(vk::CommandBuffer, vk::Extent2D)>& drawCallback,
-    GpuPassTimings& timings, TextureSlot depthPyramidSlot) {
+// ReSharper disable once CppMemberFunctionMayBeConst
+void ForwardRenderer::render(const RenderInputs& inputs,
+                             const vk::RenderingAttachmentInfo& depthAttachment) {
+    Frame::Recording& recording = inputs.recording;
+    const PreparedMeshDraw& preparedMeshDraw = inputs.preparedMeshDraw;
     const vk::CommandBuffer cmd = recording.commandBuffer();
 
     const vk::RenderingAttachmentInfo colorAttachment =
-        recording.getColorAttachment(vk::ClearColorValue{std::array<float, 4>{0.2f, 0.1f, 0.3f, 1.0f}});
+        recording.getColorAttachment(vk::ClearColorValue{COLOR_CLEAR});
     vk::RenderingInfo rendering{};
     rendering.renderArea = vk::Rect2D{{0, 0}, recording.extent()};
     rendering.layerCount = 1;
@@ -57,20 +51,20 @@ void ForwardRenderer::render(
     cmd.beginRendering(rendering);
     if (preparedMeshDraw) {
         GPUForwardMeshDrawPush push{};
-        push.frame = frameData;
+        push.frame = inputs.frameData;
         push.drawData = preparedMeshDraw.drawData;
         push.instances = preparedMeshDraw.instances;
-        push.materials = materials;
-        push.depthPyramidSlot = depthPyramidSlot.value;
+        push.materials = inputs.materials;
+        push.depthPyramidSlot = inputs.depthPyramidSlot.value;
         meshDraw_.record(cmd, recording.extent(), push,
                          preparedMeshDraw.indirectCommands,
                          preparedMeshDraw.indirectCount,
-                         preparedMeshDraw.instanceCount, textureSet);
-        timings.mark(cmd, "mesh draw");
+                         preparedMeshDraw.instanceCount, inputs.textureSet);
+        inputs.timings.mark(cmd, "mesh draw");
     }
-    if (drawCallback) {
-        drawCallback(cmd, recording.extent());
-            timings.mark(cmd, "draw callback");
+    if (inputs.drawCallback) {
+        inputs.drawCallback(cmd, recording.extent());
+        inputs.timings.mark(cmd, "draw callback");
     }
     cmd.endRendering();
 }

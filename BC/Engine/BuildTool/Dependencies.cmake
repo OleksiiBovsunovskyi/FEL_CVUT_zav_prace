@@ -12,13 +12,6 @@ find_package(Vulkan REQUIRED)
 
 include(FetchContent)
 
-#imgui
-FetchContent_Declare(imgui
-        GIT_REPOSITORY https://github.com/ocornut/imgui.git
-        GIT_TAG        v1.91.5
-        GIT_SHALLOW    TRUE
-)
-
 #vk-bootstrap, tag must match vk version
 FetchContent_Declare(vk-bootstrap
         GIT_REPOSITORY https://github.com/charles-lunarg/vk-bootstrap.git
@@ -77,7 +70,7 @@ FetchContent_Declare(meshoptimizer
         GIT_SHALLOW    TRUE
 )
 
-FetchContent_MakeAvailable(imgui vk-bootstrap vma fastgltf meshoptimizer stb bc7enc)
+FetchContent_MakeAvailable(vk-bootstrap vma fastgltf meshoptimizer stb bc7enc)
 
 # glm 1.0.1 asks for CMake 3.6; CMake 4 deprecates anything below 3.10.
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)

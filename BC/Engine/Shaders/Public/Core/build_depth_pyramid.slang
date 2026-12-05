@@ -17,9 +17,9 @@ import AtomicAdd;
 
 static const uint THREADS = 256;
 /// Size of region this workgroup owns
-static const uint TILE_SIDE = 64; //(int)pow(2, 6);
+static const uint TILE_SIDE = DEPTH_PYRAMID_TILE;
 /// Mips one workgroup builds inside its region.
-static const uint TILE_MIPS = 7; //log2(TILE_SIDE) + 1
+static const uint TILE_MIPS = DEPTH_PYRAMID_TILE_MIPS;
 
 groupshared bool isLastGroup;
 

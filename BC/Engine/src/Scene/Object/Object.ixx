@@ -64,8 +64,6 @@ public:
     template <typename T>
     [[nodiscard]] T* getComponent() const {
         for (const auto& component : components_)
-            /* ponytail: linear scan over a handful of components; a type map
-             * only if a profile ever says so. */
             if (T* match = dynamic_cast<T*>(component.get())) return match;
         return nullptr;
     }

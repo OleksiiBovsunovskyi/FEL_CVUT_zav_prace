@@ -18,6 +18,7 @@ import vulkan;
 import RendererConfig;
 import Logger;
 import DebugFlags;
+import RendererSettings;
 import Metrics;
 
 namespace {
@@ -31,11 +32,17 @@ static_assert(DEPTH_CLEAR == 0.0f,
 
 DebugFlags toDebugFlags(EngineDebugFlags flags) {
     return DebugFlags{
-        .ShowMeshlets       = flags.has(ENGINE_DEBUG_SHOW_MESHLETS),
-        .ShowMeshletSpheres = flags.has(ENGINE_DEBUG_SHOW_MESHLET_SPHERES),
-        .DrawNormals        = flags.has(ENGINE_DEBUG_DRAW_NORMALS),
-        .UseHIZOC           = flags.has(ENGINE_DEBUG_USE_HIZ_OC),
-        .ShowVertexPositionSize = flags.has(ENGINE_DEBUG_SHOW_VERTEX_POSITION_SIZE),
+        .showMeshlets       = flags.has(ENGINE_DEBUG_SHOW_MESHLETS),
+        .showMeshletSpheres = flags.has(ENGINE_DEBUG_SHOW_MESHLET_SPHERES),
+        .drawNormals        = flags.has(ENGINE_DEBUG_DRAW_NORMALS),
+        .showVertexPositionSize = flags.has(ENGINE_DEBUG_SHOW_VERTEX_POSITION_SIZE),
+    };
+}
+
+RendererSettings toRendererSettings(EngineRendererSettings settings) {
+    return RendererSettings{
+        .bUseDeferred = settings.has(ENGINE_RENDERER_USE_DEFERRED),
+        .bUseHiZOC    = settings.has(ENGINE_RENDERER_USE_HIZ_OC),
     };
 }
 
@@ -109,6 +116,8 @@ void VulkanApp::run() {
         notifyAppStateUpdate("Updating debug flags...");
         if (const std::optional<EngineDebugFlags> flags = bridge_->takeDebugFlags())
             renderer_.setDebugFlags(toDebugFlags(*flags));
+        if (const std::optional<EngineRendererSettings> settings = bridge_->takeRendererSettings())
+            renderer_.setSettings(toRendererSettings(*settings));
 
         dispatchInput();
         notifyAppStateUpdate("Running tick...");

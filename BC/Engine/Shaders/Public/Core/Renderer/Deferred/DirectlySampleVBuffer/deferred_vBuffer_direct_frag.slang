@@ -5,7 +5,6 @@ import meshlet_geometry;
 import common_frag;
 
 [[vk_push_constant]] GPUDeferredDrawPush pc;
-[[vk_binding(0, 0)]] Sampler2D sampled_textures[];
 [[vk_binding(0, 0)]] Sampler2D<uint2> textures[];
 
 /// Matches FullscreenVertex in deferred_mesh.slang.

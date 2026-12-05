@@ -1,6 +1,4 @@
 module;
-#include <memory>
-#include <utility>
 
 module VkScene;
 

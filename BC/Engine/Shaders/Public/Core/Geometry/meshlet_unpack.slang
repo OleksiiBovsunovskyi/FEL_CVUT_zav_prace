@@ -50,10 +50,4 @@ public extension Meshlet {
         const float3 center = grid.dequantize(base + (GridPoint(int(sphereX), int(sphereY), int(sphereZ)) << int(shift)));
         return float4(center, float(sphereRadius) * grid.step * float(1u << shift));
     }
-
-    /// @return cone axis in xyz, length is within rounding of 1; cosine cutoff in w.
-    public float4 unpackNormalCone() {
-        return float4(decodeSnorm8(packed_normalCone), decodeSnorm8(packed_normalCone >> 8),
-                      decodeSnorm8(packed_normalCone >> 16), decodeSnorm8(packed_normalCone >> 24));
-    }
 };

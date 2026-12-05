@@ -29,6 +29,11 @@ float decodeSnorm11(uint32_t q) {
     return (static_cast<float>(q) - 1023.0f) / 1023.0f;
 }
 
+/// Bits of Vertex::tangentAngle.
+constexpr uint32_t VERTEX_TANGENT_ANGLE_BITS = 8;
+/// Steps per full turn of Vertex::tangentAngle.
+export constexpr uint32_t VERTEX_TANGENT_ANGLE_STEPS = 1u << VERTEX_TANGENT_ANGLE_BITS;
+
 /**
  * Vertex attributes in meshlet space;
  * the position is in the owning meshlet's position stream.
@@ -38,7 +43,7 @@ float decodeSnorm11(uint32_t q) {
 export struct Vertex {
     uint32_t normalX : 11;      // octahedral snorm
     uint32_t normalY : 11;      // octahedral snorm
-    uint32_t tangentAngle : 8;  // turns around the normal, in 1/256 steps;
+    uint32_t tangentAngle : VERTEX_TANGENT_ANGLE_BITS; // turns around the normal, in 1/VERTEX_TANGENT_ANGLE_STEPS steps;
     //to be widened once texCoord is quantized or something else frees up bit or 2
     uint32_t tangentSign : 1;   // 1 for bitangent handedness -1
     uint32_t reserved : 1;      // probably for border verts
@@ -55,7 +60,8 @@ export struct Vertex {
         normalY = encodeSnorm11(oct.y);
         glm::mat2x3 axes = tangentPlaneAxes(unpackNormal());
         float turns = glm::atan(glm::dot(tangent, axes[1]), glm::dot(tangent, axes[0])) / glm::two_pi<float>();
-        tangentAngle = static_cast<uint32_t>(glm::round(glm::fract(turns) * 256.0f)) & 0xFFu;
+        tangentAngle = static_cast<uint32_t>(glm::round(glm::fract(turns) * static_cast<float>(VERTEX_TANGENT_ANGLE_STEPS)))
+                     & (VERTEX_TANGENT_ANGLE_STEPS - 1u);
         tangentSign = sign >= 0.0f ? 0u : 1u;
     }
     [[nodiscard]] glm::vec3 unpackNormal() const {
@@ -64,7 +70,7 @@ export struct Vertex {
     /// @return unit tangent in xyz, bitangent handedness (+1 / -1) in w.
     [[nodiscard]] glm::vec4 unpackTangent() const {
         glm::mat2x3 axes = tangentPlaneAxes(unpackNormal());
-        float angle = static_cast<float>(tangentAngle) / 256.0f * glm::two_pi<float>();
+        float angle = static_cast<float>(tangentAngle) / static_cast<float>(VERTEX_TANGENT_ANGLE_STEPS) * glm::two_pi<float>();
         return { axes[0] * glm::cos(angle) + axes[1] * glm::sin(angle), tangentSign != 0u ? -1.0f : 1.0f };
     }
 

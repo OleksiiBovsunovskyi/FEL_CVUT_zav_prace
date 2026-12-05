@@ -4,6 +4,6 @@
 # CXX_MODULE_STD ON, which CMake supports only for libc++ and libstdc++.
 name = "VulkanHppModule"
 extra_module_interfaces =["${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm"]
-depends = ["Vulkan::Headers", "std_module"]
+depends = ["Vulkan::Vulkan", "std_module"]
 alias = "Vulkan::HppModule"
 definitions = ["VULKAN_HPP_CXX_MODULE_EXPERIMENTAL_WARNING="]

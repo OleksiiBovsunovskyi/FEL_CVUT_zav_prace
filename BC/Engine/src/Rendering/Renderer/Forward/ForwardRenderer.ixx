@@ -14,6 +14,7 @@ import GPUTypes;
 import GpuPassTimings;
 import DrawPass;
 import MeshDrawResources;
+import RenderInputs;
 import ShadersLoader;
 import TextureManager;
 
@@ -50,29 +51,10 @@ public:
 
     /**
      * Records dynamic rendering, the prepared mesh draw, and the draw callback.
-     * @param recording active Frame recording interface.
-     * @param preparedMeshDraw prepared mesh-draw resources for this recording.
-     * @param frameData address of this recording's GPUFrameData.
-     * @param materials base address of the Materials mega-buffer.
-     * @param textureSet TextureManager's bindless set.
+     * @param inputs per-recording.
      * @param depthAttachment depth attachment prepared for this recording.
-     * @param drawCallback callback recorded inside the rendering pass.
-     * @param timings marked after the mesh draw and after the callback.
-     * @param depthPyramidSlot sampled slot of the full depth pyramid chain.
      */
-    void render(Frame::Recording& recording, const PreparedMeshDraw& preparedMeshDraw,
-                GpuPtr<GPUFrameData> frameData,
-                GpuPtr<GPUMaterial> materials, vk::DescriptorSet textureSet,
-                const vk::RenderingAttachmentInfo& depthAttachment,
-                const std::function<void(vk::CommandBuffer, vk::Extent2D)>& drawCallback,
-                GpuPassTimings& timings, TextureSlot depthPyramidSlot);
-
-    /**
-     * Receives the new rendering size.
-     * @param extent new size in texels.
-     * @return true.
-     */
-    [[nodiscard]] bool resize(vk::Extent2D extent);
+    void render(const RenderInputs& inputs, const vk::RenderingAttachmentInfo& depthAttachment);
 
 private:
     DrawPass<GPUForwardMeshDrawPush> meshDraw_;
