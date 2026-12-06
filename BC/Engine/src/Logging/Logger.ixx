@@ -44,7 +44,7 @@ std::string sourceTag(const std::source_location& loc) {
 
 std::string getCurrentTime() {
     const auto now = std::chrono::system_clock::now();
-    auto time = std::chrono::floor<std::chrono::seconds>(now);
+    auto time = std::chrono::floor<std::chrono::milliseconds>(now);
     return std::format("{:%H:%M:%S}", time);
 }
 
@@ -55,8 +55,40 @@ export void logMessage(const std::string& message,
               << "[" << getCurrentTime() << "] "
               << "[" << sourceTag(loc) << "] "
               << message
-              << RESET << "\n";
+              << RESET << std::endl;
 }
+
+/**
+ * Logs the time spent in consecutive phases of one longer operation.
+ * Each LapTimer::lap() logs the time since the previous lap and since construction.
+ */
+export class LapTimer {
+public:
+    explicit LapTimer(std::string operation)
+        : operation_(std::move(operation)), start_(Clock::now()), lapStart_(start_) {}
+
+    /** @param phase name of the phase that just finished */
+    void lap(const std::string& phase,
+             const std::source_location loc = std::source_location::current()) {
+        const Clock::time_point now = Clock::now();
+        logMessage(std::format("{}: {} took {} ms ({} ms total)", operation_, phase,
+                               millisecondsBetween(lapStart_, now),
+                               millisecondsBetween(start_, now)),
+                   loc);
+        lapStart_ = now;
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+
+    static int64_t millisecondsBetween(Clock::time_point from, Clock::time_point to) {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
+    }
+
+    std::string operation_;
+    Clock::time_point start_;
+    Clock::time_point lapStart_;
+};
 
 export void logWarning(const std::string& message,
     const std::source_location loc = std::source_location::current())

@@ -38,27 +38,33 @@ void VulkanApp::init(PresentationBridge& bridge, vk::Extent2D extent,
                      const std::filesystem::path& dataRoot,
                      std::span<const uint8_t> preferredDeviceUuid) {
     bridge_ = &bridge;
+    LapTimer timer("VulkanApp::init");
 
     if (!ctx_.init(APP_NAME, preferredDeviceUuid))
         throw std::runtime_error("VulkanContext::init failed");
     device_ = ctx_.device();
+    timer.lap("VulkanContext::init");
 
     if (!target_.init(ctx_, bridge, extent))
         throw std::runtime_error("ExternalTarget::init failed");
+    timer.lap("ExternalTarget::init");
 
     if (!frames_.init(ctx_, target_))
         throw std::runtime_error("FrameRunner::init failed");
 
     if (!shaders_.init(device_, dataRoot / "Shaders"))
         throw std::runtime_error("ShaderLoader::init failed");
+    timer.lap("FrameRunner and ShaderLoader init");
 
     /* Before the Renderer: the mesh pipeline layout names its set layout. */
     if (!textures_.init(ctx_, releaser_))
         throw std::runtime_error("TextureManager::init failed");
+    timer.lap("TextureManager::init");
 
     if (!renderer_.init(ctx_, shaders_, target_.format(), target_.extent(),
                         textures_))
         throw std::runtime_error("Renderer::init failed");
+    timer.lap("Renderer::init");
 
     frames_.setTargetRecreatedCallback([this](vk::Extent2D extent, vk::Format) {
         if (!renderer_.resize(extent))
@@ -71,12 +77,15 @@ void VulkanApp::init(PresentationBridge& bridge, vk::Extent2D extent,
         throw std::runtime_error("BlockingTransferBatch::init failed");
     if (!loader_.init(buffers_, transfers_, textures_))
         throw std::runtime_error("ModelLoader::init failed");
+    timer.lap("BufferManager, BlockingTransferBatch and ModelLoader init");
     bridge_->notifyEngineStateUpdate("Initialized app components, awaiting loop start");
 }
 
 void VulkanApp::run() {
     //Input presentation layer forwards
     std::vector<KeyReport> keys;
+    LapTimer firstFrameTimer("VulkanApp::run");
+    bool firstFrameLogged = false;
     while (!bridge_->stopRequested() && !frames_.deviceLost()) {
         releaser_.setLastSubmittedFrameSerial(frames_.submittedSerial());
         releaser_.releaseCompleted(frames_.getCompletedSerial());
@@ -98,6 +107,10 @@ void VulkanApp::run() {
         frames_.drawFrame([this](Frame::Recording& recording) {
             recordFrame(recording);
         });
+        if (!firstFrameLogged) {
+            firstFrameTimer.lap("first frame");
+            firstFrameLogged = true;
+        }
         Metrics::get().endFrame();
         notifyAppStateUpdate("Finished frame...");
     }

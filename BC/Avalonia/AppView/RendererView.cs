@@ -42,6 +42,7 @@ public sealed class RendererView : Control
     private string? _error;
     private volatile bool _attached;
     private volatile bool _detaching;
+    private bool _firstPresentLogged;
     private bool _cursorCaptured;
     private PixelPoint _captureCenter;
     private Window? _window;
@@ -117,7 +118,9 @@ public sealed class RendererView : Control
             _surfaceVisual.Size = new Vector(arranged.Width, arranged.Height);
 
         PixelSize pixels = PixelSizeFor(arranged);
-        if (_renderer is not null && pixels.Width > 0 && pixels.Height > 0 && pixels != _requested)
+        if (_renderer is null && _interop is not null && pixels.Width > 0 && pixels.Height > 0)
+            Dispatcher.UIThread.Post(() => StartRenderer(PixelSizeFor(Bounds.Size)));
+        else if (_renderer is not null && pixels.Width > 0 && pixels.Height > 0 && pixels != _requested)
         {
             _renderer.Resize((uint)pixels.Width, (uint)pixels.Height);
             _requested = pixels;
@@ -154,10 +157,32 @@ public sealed class RendererView : Control
             ElementComposition.SetElementChildVisual(this, _surfaceVisual);
 
             PixelSize initial = PixelSizeFor(Bounds.Size);
-            if (initial.Width <= 0 || initial.Height <= 0)
-                initial = new PixelSize(1280, 720);
-            _requested = initial;
+            if (initial.Width > 0 && initial.Height > 0)
+                StartRenderer(initial);
+            else
+                InvalidateArrange();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            await Console.Error.WriteLineAsync($"RendererView init failed: {ex}");
+        }
+    }
 
+    /**
+     * Starts the native renderer with targets of the given size.
+     * @note Does nothing while _interop is unset, the size is empty or the renderer already runs.
+     */
+    private void StartRenderer(PixelSize initial)
+    {
+        if (_renderer is not null || _interop is not { } interop || !_attached ||
+            initial.Width <= 0 || initial.Height <= 0)
+            return;
+        try
+        {
+            Console.Error.WriteLine(
+                $"RendererView: starting renderer at {initial.Width}x{initial.Height}, {MillisecondsSinceProcessStart()} ms after process start");
+            _requested = initial;
             _renderer = new NativeRenderer(
                 ResolveDataRoot(),
                 (uint)initial.Width,
@@ -176,7 +201,7 @@ public sealed class RendererView : Control
         catch (Exception ex)
         {
             _error = ex.Message;
-            await Console.Error.WriteLineAsync($"RendererView init failed: {ex}");
+            Console.Error.WriteLine($"RendererView renderer start failed: {ex}");
         }
     }
 
@@ -235,56 +260,78 @@ public sealed class RendererView : Control
         Dispatcher.UIThread.Invoke(DisposeSlotsOnUiThread);
     }
 
+    /**
+     * Detaches the current target set; each slot is disposed once its pending compositor update has finished.
+     * @note Pending updates complete on a later composition pass, which needs the UI thread to be free.
+     */
     private void DisposeSlotsOnUiThread()
     {
         ImportedSlot[] oldSlots;
-        Task[] pending;
         lock (_slotsLock)
         {
             oldSlots = _slots;
             _slots = [];
-            pending = oldSlots.Select(s => s.PendingUpdate).Where(t => t is not null).Cast<Task>().ToArray();
         }
 
-        if (pending.Length > 0)
+        TaskScheduler uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
+        foreach (ImportedSlot slot in oldSlots)
         {
-            try { Task.WhenAll(pending).Wait(TimeSpan.FromSeconds(2)); }
-            catch { }
-        }
-
-        if (oldSlots.Length > 0)
-        {
-            try
-            {
-                Task.WhenAll(oldSlots.Select(s => s.DisposeAsync())).Wait(TimeSpan.FromSeconds(2));
-            }
-            catch { }
+            Task pending = slot.PendingUpdate ?? Task.CompletedTask;
+            _ = pending.ContinueWith(
+                _ => slot.DisposeAsync(),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                uiScheduler).Unwrap();
         }
     }
 
+    private static long MillisecondsSinceProcessStart() =>
+        (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+
+    private bool IsCurrentSlot(uint slotIndex, ImportedSlot slot)
+    {
+        lock (_slotsLock)
+            return slotIndex < _slots.Length && ReferenceEquals(_slots[slotIndex], slot);
+    }
+
+    /**
+     * Called on the native thread right after the present is submitted, so _slots holds the presented target set.
+     */
     private void OnPresent(uint slotIndex)
     {
-        if (_detaching)
+        ImportedSlot? slot;
+        lock (_slotsLock)
+            slot = slotIndex < _slots.Length ? _slots[slotIndex] : null;
+
+        if (_detaching || slot is null)
         {
             _renderer?.ReleaseSlot(slotIndex);
             return;
         }
 
-        Dispatcher.UIThread.Post(() => PresentSlotOnUiThread(slotIndex), DispatcherPriority.Render);
+        if (!_firstPresentLogged)
+        {
+            _firstPresentLogged = true;
+            Console.Error.WriteLine($"RendererView: first frame presented {MillisecondsSinceProcessStart()} ms after process start");
+        }
+
+        Dispatcher.UIThread.Post(() => PresentSlotOnUiThread(slotIndex, slot), DispatcherPriority.Render);
     }
 
-    private void PresentSlotOnUiThread(uint slotIndex)
+    /**
+     * Hands the slot's image to the compositor and releases the slot once the compositor signalled AvaloniaDone.
+     * @note A slot of a destroyed target set is neither presented nor released; the engine reset its slots on recreation.
+     */
+    private void PresentSlotOnUiThread(uint slotIndex, ImportedSlot slot)
     {
+        if (!IsCurrentSlot(slotIndex, slot))
+            return;
+
         CompositionDrawingSurface? surface = _surface;
-        ImportedSlot? slot;
-        lock (_slotsLock)
+        if (_detaching || surface is null)
         {
-            if (_detaching || surface is null || slotIndex >= _slots.Length)
-            {
-                _renderer?.ReleaseSlot(slotIndex);
-                return;
-            }
-            slot = _slots[slotIndex];
+            _renderer?.ReleaseSlot(slotIndex);
+            return;
         }
 
         Task update = surface.UpdateWithSemaphoresAsync(slot.Image, slot.RenderDone, slot.AvaloniaDone);
@@ -296,7 +343,8 @@ public sealed class RendererView : Control
             {
                 if (t.IsFaulted)
                     Console.Error.WriteLine($"UpdateWithSemaphoresAsync faulted: {t.Exception}");
-                _renderer?.ReleaseSlot(slotIndex);
+                if (IsCurrentSlot(slotIndex, slot))
+                    _renderer?.ReleaseSlot(slotIndex);
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,

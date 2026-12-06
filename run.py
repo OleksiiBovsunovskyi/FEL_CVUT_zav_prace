@@ -72,13 +72,23 @@ def main(argv: Sequence[str]) -> int:
         print(f"Native DLL not found: {native_dll} (run build.py first)", file=sys.stderr)
         return 1
 
-    result: subprocess.CompletedProcess[bytes] = subprocess.run(
+    log_path: Path = options.build_dir / "apphost.log"
+    print(f"AppHost output is also written to {log_path}", flush=True)
+    process: subprocess.Popen[bytes] = subprocess.Popen(
         [str(exe_path), str(data_root)],
         cwd=REPO_ROOT,
         env=env_with_clang64_path(),
-        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
     )
-    return result.returncode
+    assert process.stdout is not None
+    with open(log_path, "wb") as log:
+        for line in process.stdout:
+            log.write(line)
+            log.flush()
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+    return process.wait()
 
 
 if __name__ == "__main__":

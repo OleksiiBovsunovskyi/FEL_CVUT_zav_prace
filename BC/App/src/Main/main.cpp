@@ -13,6 +13,7 @@
 #define APP_API extern "C" __declspec(dllexport)
 
 import vulkan;
+import Logger;
 import PresentationBridge;
 import Editor;
 import VulkanApp;
@@ -113,10 +114,12 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
 
         raw->worker = std::thread([raw, root, initialExtent, deviceUuid, hasUuid] {
             try {
+                LapTimer timer("Engine startup");
                 VulkanApp app;
                 const std::span<const uint8_t> uuid =
                     hasUuid ? std::span<const uint8_t>{deviceUuid} : std::span<const uint8_t>{};
                 app.init(raw->bridge, initialExtent, root, uuid);
+                timer.lap("VulkanApp::init");
                 app.notifyAppStateUpdate("Loading scene...");
                 const std::filesystem::path modelPath = root / "Assets" / "BistroInterior.pmma";
                 std::shared_ptr<MultiMesh> model = app.getLoader().loadModel(modelPath);
@@ -124,6 +127,7 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                     raw->bridge.notifyError("failed to load " + modelPath.string());
                     return;
                 }
+                timer.lap("loading BistroInterior.pmma");
                 app.notifyAppStateUpdate("Creating objects");
                 //Setup callback applying properties changed in the avalonia
                 app.setBeforeFrameHandler([raw](Scene& scene) { raw->editor.applyPending(scene); });
@@ -144,6 +148,7 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                     return;
                 }
                 auto& monkey = app.getScene().CreateObjectInScene<FatMonkey>(monkeyMesh);
+                timer.lap("creating objects and loading FatMonkey.pmma");
 
                 app.notifyAppStateUpdate("Running");
                 app.run();
