@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:stats="using:AppHost.Stats"
+             x:Class="AppHost.Stats.StatsRendererView"
+             x:DataType="stats:StatsVM">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="Consolas,Menlo,monospace" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <Style Selector="TextBlock.number">
+      <Setter Property="TextAlignment" Value="Right" />
+    </Style>
+    <Style Selector="TextBlock.header">
+      <Setter Property="Foreground" Value="#AAAAAA" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel>
+    <!-- GPU total timings, milliseconds -->
+    <Grid
+      DataContext="{Binding GpuTotal}" x:DataType="stats:StatRowVM"
+      RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+      ColumnDefinitions="Auto,Auto,Auto">
+      <TextBlock Grid.Column="1" Grid.Row="0" Text="GPU timings (ms)" />
+      <TextBlock Grid.Column="1" Grid.Row="1" Text="cur" />              <TextBlock Grid.Column="2" Grid.Row="1" Text="{Binding Current, StringFormat={}{0:F3}}"/>
+      <TextBlock Grid.Column="1" Grid.Row="2" Text="avg" />              <TextBlock Grid.Column="2" Grid.Row="2" Text="{Binding Average, StringFormat={}{0:F3}}"/>
+      <TextBlock Grid.Column="1" Grid.Row="3" Text="min" />              <TextBlock Grid.Column="2" Grid.Row="3" Text="{Binding Min, StringFormat={}{0:F3}}"/>
+      <TextBlock Grid.Column="1" Grid.Row="4" Text="max" />              <TextBlock Grid.Column="2" Grid.Row="4" Text="{Binding Max, StringFormat={}{0:F3}}"/>
+    </Grid>
+    <!-- Per-pass breakdown of the GPU total -->
+    <ItemsControl Margin="10,5,0,0" Grid.IsSharedSizeScope="True" ItemsSource="{Binding Timings}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="stats:StatRowVM">
+          <StackPanel Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal">
+              <Border Width="8" Height="8" CornerRadius="1" Margin="0,0,4,0"
+                      Background="{Binding PaletteIndex, Converter={x:Static stats:StatsPalette.BrushConverter}}" />
+              <TextBlock Text="{Binding Name}" />
+            </StackPanel>
+            <Grid Margin="12,0,0,0" RowDefinitions="Auto,Auto,Auto,Auto">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition SharedSizeGroup="Label" Width="Auto" />
+                <ColumnDefinition SharedSizeGroup="Value" Width="Auto" />
+                <ColumnDefinition SharedSizeGroup="Label" Width="Auto" />
+                <ColumnDefinition SharedSizeGroup="Value" Width="Auto" />
+                <ColumnDefinition SharedSizeGroup="Label" Width="Auto" />
+                <ColumnDefinition SharedSizeGroup="Value" Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Grid.Row="0" Text="cur" />  <TextBlock Grid.Column="1" Grid.Row="0" Classes="number" Text="{Binding Current, StringFormat={}{0:F3}}" />
+              <TextBlock Grid.Column="0" Grid.Row="1" Text="avg" />  <TextBlock Grid.Column="1" Grid.Row="1" Classes="number" Text="{Binding Average, StringFormat={}{0:F3}}" />
+              <TextBlock Grid.Column="2" Grid.Row="1" Text="min" />  <TextBlock Grid.Column="3" Grid.Row="1" Classes="number" Text="{Binding Min, StringFormat={}{0:F3}}" />
+              <TextBlock Grid.Column="4" Grid.Row="1" Text="max" />  <TextBlock Grid.Column="5" Grid.Row="1" Classes="number" Text="{Binding Max, StringFormat={}{0:F3}}" />
+            </Grid>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    
+  </StackPanel>
+</UserControl>

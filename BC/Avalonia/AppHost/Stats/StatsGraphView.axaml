@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:stats="using:AppHost.Stats"
+             xmlns:collumGraph="clr-namespace:AppView.CustomControlls.CollumGraph;assembly=AppView"
+             x:Class="AppHost.Stats.StatsGraphView"
+             x:DataType="stats:StatsVM">
+  <collumGraph:MultiColumnGraph Name="Graph" ColumnWidth="6" ValueMax="{Binding BudgetMs}" />
+</UserControl>

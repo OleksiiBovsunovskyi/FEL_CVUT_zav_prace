@@ -5,7 +5,7 @@
              xmlns:numeric="clr-namespace:AppView.CustomControlls.NumericVariableField;assembly=AppView"
              x:Class="AppHost.ReflectedObjectsPanel"
              x:DataType="vm:ReflectedObjectsViewModel">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="400">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
     <ItemsControl ItemsSource="{Binding Objects}">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:ReflectedObjectViewModel">
