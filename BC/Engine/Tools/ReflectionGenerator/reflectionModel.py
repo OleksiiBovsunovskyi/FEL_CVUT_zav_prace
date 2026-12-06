@@ -15,10 +15,19 @@ class EnumModel(TypedDict):
     enumerators: list[EnumeratorModel]
 
 
+class MemberModel(TypedDict):
+    # Full name of the type declaring the member
+    owner: str
+    name: str
+
+
 class PropertyModel(TypedDict):
+    # Member names of path joined by '.'
     name: str
     kind: Literal["Bool", "Int", "Float", "Enum"]
     enum: EnumModel | None
+    # Members from the reflected type down to the value; one per level of CLASS() struct field passed through
+    path: list[MemberModel]
 
 
 class StructModel(TypedDict):

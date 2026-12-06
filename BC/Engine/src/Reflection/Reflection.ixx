@@ -191,44 +191,77 @@ template <class C, class R>
 struct MemberFunctionTraits<R (C::*)() const noexcept> : MemberFunctionTraits<R (C::*)()> {};
 
 /**
- * @param name property name
- * @param enumInfo enumerators, for an enum Member only
+ * Data member reached through a chain of data member pointers, outermost first.
+ * MemberPath<&Lamp::offset, &Vec3::x> names lamp.offset.x.
+ * Class is the type holding the first member; Type is the type of the last.
  */
-export template <auto Member>
-    requires std::is_member_object_pointer_v<decltype(Member)>
+export template <auto... Members>
+struct MemberPath;
+
+template <auto Member>
+struct MemberPath<Member> {
+    static_assert(std::is_member_object_pointer_v<decltype(Member)>, "a member path names data members");
+    using Class = typename DataMemberTraits<decltype(Member)>::Class;
+    using Type  = typename DataMemberTraits<decltype(Member)>::Type;
+
+    /// @return the member of value; const for a const value
+    template <class Value>
+    static constexpr auto& of(Value& value) {
+        return value.*Member;
+    }
+};
+
+template <auto Member, auto Next, auto... Rest>
+struct MemberPath<Member, Next, Rest...> {
+    using Class = typename MemberPath<Member>::Class;
+    using Type  = typename MemberPath<Next, Rest...>::Type;
+    static_assert(std::derived_from<typename MemberPath<Member>::Type, typename MemberPath<Next, Rest...>::Class>,
+                  "each member of a path is a member of the type of the member before it");
+
+    /// @return the last member of the path from value; const for a const value
+    template <class Value>
+    static constexpr auto& of(Value& value) {
+        return MemberPath<Next, Rest...>::of(MemberPath<Member>::of(value));
+    }
+};
+
+/**
+ * @param name property name
+ * @param enumInfo enumerators, for an enum Path::Type only
+ */
+export template <class Path>
 PropertyInfo propertyInfo(std::string_view name, std::optional<EnumInfo> enumInfo = std::nullopt) {
-    using Type = typename DataMemberTraits<decltype(Member)>::Type;
+    using Type = typename Path::Type;
     static_assert(PropertyType<Type>, "property types are bool, int, float and enums");
     return {name, propertyKindOf<Type>(), std::move(enumInfo)};
 }
 
 /**
- * Property read and written on an Object through the data member Member.
+ * Property read and written on an Object through the member Path names.
  * @param name property name
- * @param enumInfo enumerators, for an enum Member only
+ * @param enumInfo enumerators, for an enum Path::Type only
  */
-export template <auto Member>
-    requires std::is_member_object_pointer_v<decltype(Member)>
+export template <class Path>
 ObjectProperty objectProperty(std::string_view name, std::optional<EnumInfo> enumInfo = std::nullopt) {
-    using Class = typename DataMemberTraits<decltype(Member)>::Class;
-    using Type  = typename DataMemberTraits<decltype(Member)>::Type;
+    using Class = typename Path::Class;
+    using Type  = typename Path::Type;
     static_assert(std::derived_from<Class, Object>, "object properties are members of an Object child");
     return {
-        propertyInfo<Member>(name, std::move(enumInfo)),
-        [](const Object& object) { return toPropertyValue(static_cast<const Class&>(object).*Member); },
+        propertyInfo<Path>(name, std::move(enumInfo)),
+        [](const Object& object) { return toPropertyValue(Path::of(static_cast<const Class&>(object))); },
         [](Object& object, const PropertyValue& value) {
             const std::optional<Type> typed = fromPropertyValue<Type>(value);
             if (!typed) return false;
-            static_cast<Class&>(object).*Member = *typed;
+            Path::of(static_cast<Class&>(object)) = *typed;
             return true;
         },
     };
 }
 
-/// @return the values of Members of value, in the order given.
-export template <class Struct, auto... Members>
+/// @return the values of the members Paths name in value, in the order given.
+export template <class Struct, class... Paths>
 std::vector<PropertyValue> fieldValues(const Struct& value) {
-    return {toPropertyValue(value.*Members)...};
+    return {toPropertyValue(Paths::of(value))...};
 }
 
 /// Editor function returning void.

@@ -9,8 +9,8 @@ from typing import Iterator, Literal
 from .clangDump import DumpNode
 from .clangQuery import ModuleQuery
 from .diagnostic import Diagnostic
-from .reflectionModel import (EnumModel, EnumeratorModel, FunctionModel, ObjectTypeModel, PropertyModel,
-                              ReflectionModel, StructModel)
+from .reflectionModel import (EnumModel, EnumeratorModel, FunctionModel, MemberModel, ObjectTypeModel,
+                              PropertyModel, ReflectionModel, StructModel)
 
 # Annotation strings ReflectionMacros.h expands to.
 CLASS_KEY: str = "reflect_class"
@@ -27,6 +27,15 @@ DeclarationKey = tuple[str, int, int]
 
 
 @dataclass
+class _StructField:
+    """
+    PROPERTY field whose type is a CLASS() value struct; stands for one property per field of that struct.
+    """
+    member: MemberModel
+    struct: DeclarationKey
+
+
+@dataclass
 class _Record:
     node: DumpNode
     fullName: str
@@ -34,7 +43,7 @@ class _Record:
     exported: bool
     inTemplate: bool
     isObject: bool = False
-    properties: list[PropertyModel] = field(default_factory=list)
+    properties: list[PropertyModel | _StructField] = field(default_factory=list)
     functions: list[FunctionModel] = field(default_factory=list)
     bases: list[DeclarationKey] = field(default_factory=list)
 
@@ -111,6 +120,7 @@ class _ModelReader:
     def __init__(self, queries: list[ModuleQuery]) -> None:
         self.errors: list[Diagnostic] = []
         self.enumByField: dict[DeclarationKey, EnumModel] = {}
+        self.structByField: dict[DeclarationKey, DeclarationKey] = {}
         self.resultByFunction: dict[DeclarationKey, DeclarationKey] = {}
         self.records: dict[DeclarationKey, _Record] = {}
         objectChildren: set[DeclarationKey] = set()
@@ -120,6 +130,10 @@ class _ModelReader:
             for match in query.enumFields:
                 if (fieldNode := match.get("field")) and (enum := match.get("enum")) and fieldNode.position:
                     self.enumByField[fieldNode.position.key] = enumModel(enum)
+            for match in query.structFields:
+                fieldNode, struct = match.get("field"), match.get("struct")
+                if fieldNode and struct and fieldNode.position and struct.position:
+                    self.structByField[fieldNode.position.key] = struct.position.key
             for match in query.resultTypes:
                 method, result = match.get("method"), match.get("result")
                 if method and result and method.position and result.position:
@@ -171,12 +185,17 @@ class _ModelReader:
         if types[0].startswith("const ") or types[-1].startswith("const "):
             self.error(member, record.node, f"{where} is const")
         enum = self.enumByField.get(member.position.key) if member.position else None
+        struct = self.structByField.get(member.position.key) if member.position else None
+        path: list[MemberModel] = [{"owner": record.fullName, "name": name}]
         if enum is not None:
-            record.properties.append({"name": name, "kind": "Enum", "enum": enum})
+            record.properties.append({"name": name, "kind": "Enum", "enum": enum, "path": path})
         elif types[-1] in PROPERTY_KINDS:
-            record.properties.append({"name": name, "kind": PROPERTY_KINDS[types[-1]], "enum": None})
+            record.properties.append({"name": name, "kind": PROPERTY_KINDS[types[-1]], "enum": None, "path": path})
+        elif struct is not None and self.structName(struct) is not None:
+            record.properties.append(_StructField(path[0], struct))
         else:
-            self.error(member, record.node, f"{where} has type {types[0]}; property types are bool, int, float and enums")
+            self.error(member, record.node, f"{where} has type {types[0]}; "
+                                            "property types are bool, int, float, enums and CLASS() value structs")
 
     def readFunction(self, record: _Record, member: DumpNode, access: str) -> None:
         name = member.declaredName()
@@ -207,10 +226,19 @@ class _ModelReader:
     def allProperties(self, record: _Record) -> list[PropertyModel]:
         """
         PROPERTY fields of the record and of its CLASS() bases, bases first.
+        A CLASS() value struct field is replaced by the properties of the struct, named "field.member".
         """
-        inherited = [p for key in record.bases if (base := self.records.get(key)) and base.reflected
-                     for p in self.allProperties(base)]
-        return inherited + record.properties
+        properties = [p for key in record.bases if (base := self.records.get(key)) and base.reflected
+                      for p in self.allProperties(base)]
+        for entry in record.properties:
+            if not isinstance(entry, _StructField):
+                properties.append(entry)
+                continue
+            outer = entry.member
+            properties += [{"name": f"{outer['name']}.{inner['name']}", "kind": inner["kind"], "enum": inner["enum"],
+                            "path": [outer, *inner["path"]]}
+                           for inner in self.allProperties(self.records[entry.struct])]
+        return properties
 
     def read(self) -> ReflectionModel:
         for record in self.records.values():

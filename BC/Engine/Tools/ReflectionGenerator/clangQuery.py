@@ -15,13 +15,16 @@ ANNOTATED = 'hasAttr("attr::Annotate"), isExpansionInMainFile()'
 TREE_QUERY = 'match decl(isExpansionInMainFile(), hasParent(translationUnitDecl())).bind("top")'
 ENUM_FIELD_QUERY = (f"match fieldDecl({ANNOTATED}, hasType(hasUnqualifiedDesugaredType("
                     'enumType(hasDeclaration(enumDecl().bind("enum")))))).bind("field")')
-RESULT_TYPE_QUERY = (f"match cxxMethodDecl({ANNOTATED}, returns(hasUnqualifiedDesugaredType("
+STRUCT_FIELD_QUERY = (f"match fieldDecl({ANNOTATED}, hasType(hasUnqualifiedDesugaredType("
+                      'recordType(hasDeclaration(cxxRecordDecl().bind("struct")))))).bind("field")')
+RESULT_TYPE_QUERY =(f"match cxxMethodDecl({ANNOTATED}, returns(hasUnqualifiedDesugaredType("
                      'recordType(hasDeclaration(cxxRecordDecl().bind("result")))))).bind("method")')
 OBJECT_CHILD_QUERY = (f'match cxxRecordDecl({ANNOTATED}, isDerivedFrom(cxxRecordDecl(hasName("::Object"))))'
                       '.bind("objectChild")')
 CLASS_BASE_QUERY = (f"match cxxRecordDecl({ANNOTATED}, hasDirectBase(hasType("
                     'cxxRecordDecl(hasAttr("attr::Annotate")).bind("base")))).bind("derived")')
-QUERIES: list[str] = [TREE_QUERY, ENUM_FIELD_QUERY, RESULT_TYPE_QUERY, OBJECT_CHILD_QUERY, CLASS_BASE_QUERY]
+QUERIES: list[str] = [TREE_QUERY, ENUM_FIELD_QUERY, STRUCT_FIELD_QUERY, RESULT_TYPE_QUERY, OBJECT_CHILD_QUERY,
+                      CLASS_BASE_QUERY]
 
 # Bindings of one match, by binding name.
 Match = dict[str, DumpNode]
@@ -33,6 +36,8 @@ class ModuleQuery(NamedTuple):
     tree: list[DumpNode]
     # "field" and "enum": a marked enum field and its enum, wherever that is declared
     enumFields: list[Match]
+    # "field" and "struct": a marked field of class type and that class
+    structFields: list[Match]
     # "method" and "result": a marked function returning a class, and that class
     resultTypes: list[Match]
     # "objectChild": a marked class deriving from Object
@@ -118,8 +123,8 @@ def queryModule(clangQuery: Path, interface: ModuleInterface) -> ModuleQuery:
     if not errors and len(results) != len(QUERIES):
         errors = [f"clang-query printed {len(results)} query results, expected {len(QUERIES)}"]
     if errors:
-        return ModuleQuery(interface, [], [], [], [], [], errors)
+        return ModuleQuery(interface, [], [], [], [], [], [], errors)
 
-    tree, enumFields, resultTypes, objectChildren, classBases = results
-    return ModuleQuery(interface, [m["top"] for m in tree if "top" in m], enumFields, resultTypes, objectChildren,
-                       classBases, [])
+    tree, enumFields, structFields, resultTypes, objectChildren, classBases = results
+    return ModuleQuery(interface, [m["top"] for m in tree if "top" in m], enumFields, structFields, resultTypes,
+                       objectChildren, classBases, [])

@@ -31,10 +31,18 @@ def propertyArguments(property: PropertyModel) -> str:
     return f"{name}, {enumInfo(property['enum'])}" if property["enum"] is not None else name
 
 
+def memberPath(property: PropertyModel) -> str:
+    """
+    MemberPath<&ns::Lamp::offset, &ns::Vec3::x>, the type naming the property's member.
+    """
+    members = ", ".join(f"&{m['owner']}::{m['name']}" for m in property["path"])
+    return f"MemberPath<{members}>"
+
+
 def structRegistration(struct: StructModel) -> list[str]:
     name = struct["fullName"]
     lines = [f"    const StructInfo& {structVariable(name)} = registry.addStruct<{name}>({{{cppString(name)}, {{"]
-    lines += [f"        propertyInfo<&{name}::{f['name']}>({propertyArguments(f)})," for f in struct["fields"]]
+    lines += [f"        propertyInfo<{memberPath(f)}>({propertyArguments(f)})," for f in struct["fields"]]
     lines.append("    }});")
     return lines
 
@@ -42,7 +50,7 @@ def structRegistration(struct: StructModel) -> list[str]:
 def objectTypeRegistration(objectType: ObjectTypeModel, structs: dict[str, StructModel]) -> list[str]:
     name = objectType["fullName"]
     lines = [f"    registry.addObjectType<{name}>({{{cppString(name)},", "        {"]
-    lines += [f"            objectProperty<&{name}::{p['name']}>({propertyArguments(p)}),"
+    lines += [f"            objectProperty<{memberPath(p)}>({propertyArguments(p)}),"
               for p in objectType["properties"]]
     lines += ["        },", "        {"]
     for function in objectType["functions"]:
@@ -51,7 +59,7 @@ def objectTypeRegistration(objectType: ObjectTypeModel, structs: dict[str, Struc
         if result is None:
             lines.append(f"            objectFunction<{member}>({cppString(function['name'])}),")
             continue
-        fields = "".join(f", &{result}::{f['name']}" for f in structs[result]["fields"])
+        fields = "".join(f", {memberPath(f)}" for f in structs[result]["fields"])
         lines.append(f"            objectFunction<{member}, &fieldValues<{result}{fields}>>("
                      f"{cppString(function['name'])}, {structVariable(result)}),")
     lines += ["        },", "    });"]

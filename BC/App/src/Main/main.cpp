@@ -22,6 +22,7 @@ import MultiMesh;
 import Player;
 import MonkeyCarrousel;
 import RendererController;
+import FatMonkey;
 
 /// Host callbacks of PresentationBridge::Handlers, as C function pointers.
 struct EngineHostCallbacks {
@@ -142,8 +143,7 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                     raw->bridge.notifyError("failed to load " + monkeyPath.string());
                     return;
                 }
-                auto& carrousel = app.getScene().CreateObjectInScene<MonkeyCarrousel>(40.0f, monkeyMesh, 1'000, 1.0f);
-                carrousel.spawnMonkeys(1'000'000);
+                auto& monkey = app.getScene().CreateObjectInScene<FatMonkey>(monkeyMesh);
 
                 app.notifyAppStateUpdate("Running");
                 app.run();
