@@ -57,6 +57,22 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    
+
+    <!-- Per-frame counters -->
+    <TextBlock Margin="4,6,4,0" Text="Frame stats" />
+    <ItemsControl Margin="10,5,0,0" Grid.IsSharedSizeScope="True" ItemsSource="{Binding Counters}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="stats:StatRowVM">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition SharedSizeGroup="Name" Width="Auto" />
+              <ColumnDefinition SharedSizeGroup="Value" Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding Name}" />
+            <TextBlock Grid.Column="1" Classes="number" Text="{Binding Current, StringFormat={}{0:N0}}" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
   </StackPanel>
 </UserControl>
