@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
+using AppView.Editor.Model;
 
 namespace AppView;
 
@@ -39,15 +40,13 @@ public sealed class RendererView : Control
     private NativeRenderer? _renderer;
     private PixelSize _requested;
     private string? _error;
-    private IReadOnlyList<FrameMetric> _latestMetrics = [];
     private volatile bool _attached;
     private volatile bool _detaching;
     private bool _cursorCaptured;
     private PixelPoint _captureCenter;
     private Window? _window;
     private readonly HashSet<byte> _keysDown = new();
-    private EngineDebugFlags _debugFlags;
-    private EngineRendererSettings _rendererSettings;
+    private EditorClient? _editor;
 
     public RendererView()
     {
@@ -67,36 +66,14 @@ public sealed class RendererView : Control
     /// <summary>Raised on the UI thread whenever <see cref="IsCursorCaptured"/> changes.</summary>
     public event Action<bool>? CursorCapturedChanged;
 
-    /// <summary>Measurements of the most recently completed frame.</summary>
-    public IReadOnlyList<FrameMetric> LatestMetrics => _latestMetrics;
-
-    /// <summary>Raised on the UI thread when a completed frame's metrics arrive from the native renderer.</summary>
-    public event Action<IReadOnlyList<FrameMetric>>? FrameMetricsReceived;
-
     /// <summary>Raised on the UI thread when the native renderer reports a new state description.</summary>
     public event Action<string>? RendererStateUpdated;
 
-    /// <summary>Renderer debug toggles; applied before the next frame, and on renderer start.</summary>
-    public EngineDebugFlags DebugFlags
-    {
-        get => _debugFlags;
-        set
-        {
-            _debugFlags = value;
-            _renderer?.SetDebugFlags(value);
-        }
-    }
+    /// <summary>Editor channel of the running renderer, null before it starts and after the view detaches.</summary>
+    public EditorClient? Editor => _editor;
 
-    /// <summary>Renderer settings; applied before the next frame, and on renderer start.</summary>
-    public EngineRendererSettings RendererSettings
-    {
-        get => _rendererSettings;
-        set
-        {
-            _rendererSettings = value;
-            _renderer?.SetRendererSettings(value);
-        }
-    }
+    /// <summary>Raised on the UI thread when the renderer has started and <see cref="Editor"/> is set.</summary>
+    public event Action<EditorClient>? EditorAvailable;
 
     internal static string ResolveDataRoot() =>
         DataRoot ?? Environment.GetEnvironmentVariable("APP_DATA_ROOT") ?? AppContext.BaseDirectory;
@@ -124,6 +101,7 @@ public sealed class RendererView : Control
         DisposeSlotsOnUiThread();
         _renderer?.Dispose();
         _renderer = null;
+        _editor = null;
         ElementComposition.SetElementChildVisual(this, null);
         _surfaceVisual = null;
         _surface?.Dispose();
@@ -189,10 +167,11 @@ public sealed class RendererView : Control
                 OnTargetsDestroyed,
                 OnPresent,
                 OnNativeError,
-                OnFrameMetrics,
-                OnRendererStateUpdated);
-            _renderer.SetDebugFlags(_debugFlags);
-            _renderer.SetRendererSettings(_rendererSettings);
+                OnRendererStateUpdated,
+                OnEditorSnapshot,
+                OnEditorCallResult);
+            _editor = new EditorClient(_renderer);
+            EditorAvailable?.Invoke(_editor);
         }
         catch (Exception ex)
         {
@@ -336,14 +315,23 @@ public sealed class RendererView : Control
         Dispatcher.UIThread.Post(InvalidateVisual);
     }
 
-    private void OnFrameMetrics(FrameMetric[] metrics)
+    private void OnEditorSnapshot(string json)
     {
         if (_detaching) return;
         Dispatcher.UIThread.Post(() =>
         {
             if (_detaching) return;
-            _latestMetrics = metrics;
-            FrameMetricsReceived?.Invoke(metrics);
+            _editor?.ReceiveSnapshotJson(json);
+        });
+    }
+
+    private void OnEditorCallResult(EditorRequestId id, string json)
+    {
+        if (_detaching) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_detaching) return;
+            _editor?.ReceiveCallResultJson(id, json);
         });
     }
 

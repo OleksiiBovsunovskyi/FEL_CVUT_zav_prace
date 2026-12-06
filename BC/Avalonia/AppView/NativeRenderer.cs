@@ -1,21 +1,7 @@
 using System.Runtime.InteropServices;
+using AppView.Editor.Model;
 
 namespace AppView;
-
-/// <summary>One named per-frame measurement published by the engine.</summary>
-public readonly record struct FrameMetric(string Name, double Value);
-
-/// <summary>Renderer debug toggles; bit values match EngineDebugFlagBit in PresentationBridge.ixx.</summary>
-[Flags]
-public enum EngineDebugFlags : uint
-{
-    None = 0,
-    ShowMeshlets = 1u << 0,
-    ShowMeshletSpheres = 1u << 1,
-    DrawNormals = 1u << 2,
-    UseHiZOcclusionCulling = 1u << 3,
-    ShowVertexPositionSize = 1u << 4,
-}
 
 internal readonly record struct ExternalSlotHandles(
     IntPtr MemoryHandle,
@@ -31,14 +17,17 @@ internal sealed class NativeRenderer : IDisposable
 {
     private const string Library = "app";
 
-    private IntPtr _handle;
+    private IntPtr _app;
+    private IntPtr _bridge;
+    private IntPtr _editor;
 
     // Pinned delegate references kept alive for the lifetime of the native worker thread.
+    private readonly EditorSnapshotCallback _onEditorSnapshot;
+    private readonly EditorCallResultCallback _onEditorCallResult;
     private readonly TargetsCreatedCallback _onTargetsCreated;
     private readonly TargetsDestroyedCallback _onTargetsDestroyed;
     private readonly PresentCallback _onPresent;
     private readonly ErrorCallback _onError;
-    private readonly MetricsCallback _onMetrics;
     private readonly RendererStateCallback _onRendererState;
 
     static NativeRenderer()
@@ -56,9 +45,13 @@ internal sealed class NativeRenderer : IDisposable
         Action onTargetsDestroyed,
         Action<uint> onPresent,
         Action<string> onError,
-        Action<FrameMetric[]> onMetrics,
-        Action<string> onRendererStateUpdated)
+        Action<string> onRendererStateUpdated,
+        Action<string> onEditorSnapshot,
+        Action<EditorRequestId, string> onEditorCallResult)
     {
+        _onEditorSnapshot = (_, jsonPtr) => onEditorSnapshot(Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
+        _onEditorCallResult = (_, id, jsonPtr) =>
+            onEditorCallResult(id, Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
         _onTargetsCreated = (_, targetsPtr) =>
         {
             if (targetsPtr == IntPtr.Zero) return;
@@ -80,22 +73,6 @@ internal sealed class NativeRenderer : IDisposable
         _onTargetsDestroyed = _ => onTargetsDestroyed();
         _onPresent = (_, slotIndex) => onPresent(slotIndex);
         _onError = (_, messagePtr) => onError(Marshal.PtrToStringUTF8(messagePtr) ?? "unknown native error");
-        _onMetrics = (_, metricsPtr) =>
-        {
-            if (metricsPtr == IntPtr.Zero) return;
-            EngineFrameMetrics frame = *(EngineFrameMetrics*)metricsPtr;
-            if (frame.Count == 0 || frame.Entries == IntPtr.Zero) return;
-            var entries = new FrameMetric[frame.Count];
-            var nativeEntries = (EngineMetricEntry*)frame.Entries;
-            for (int i = 0; i < entries.Length; i++)
-            {
-                EngineMetricEntry entry = nativeEntries[i];
-                entries[i] = new FrameMetric(
-                    Marshal.PtrToStringUTF8(entry.Name) ?? string.Empty,
-                    entry.Value);
-            }
-            onMetrics(entries);
-        };
         _onRendererState = (_, statePtr) =>
             onRendererStateUpdated(Marshal.PtrToStringUTF8(statePtr) ?? string.Empty);
 
@@ -117,14 +94,22 @@ internal sealed class NativeRenderer : IDisposable
                         OnTargetsDestroyed = Marshal.GetFunctionPointerForDelegate(_onTargetsDestroyed),
                         OnPresent = Marshal.GetFunctionPointerForDelegate(_onPresent),
                         OnError = Marshal.GetFunctionPointerForDelegate(_onError),
-                        OnMetrics = Marshal.GetFunctionPointerForDelegate(_onMetrics),
                         OnRendererStateUpdated = Marshal.GetFunctionPointerForDelegate(_onRendererState),
+                    },
+                    EditorCallbacks = new EditorHostCallbacks
+                    {
+                        UserData = IntPtr.Zero,
+                        OnSnapshot = Marshal.GetFunctionPointerForDelegate(_onEditorSnapshot),
+                        OnCallResult = Marshal.GetFunctionPointerForDelegate(_onEditorCallResult),
                     }
                 };
 
-                _handle = Start(ref config);
-                if (_handle == IntPtr.Zero)
+                IntPtr app = Start(ref config);
+                if (app == IntPtr.Zero)
                     throw new InvalidOperationException(LastError());
+                _bridge = Bridge(app);
+                _editor = EditorChannel(app);
+                _app = app;
             }
         }
         finally
@@ -135,43 +120,86 @@ internal sealed class NativeRenderer : IDisposable
 
     public void ReleaseSlot(uint slotIndex)
     {
-        IntPtr handle = _handle;
-        if (handle != IntPtr.Zero) ReleaseSlot(handle, slotIndex);
+        IntPtr bridge = _bridge;
+        if (bridge != IntPtr.Zero) ReleaseSlot(bridge, slotIndex);
     }
 
     public void Resize(uint width, uint height)
     {
-        IntPtr handle = _handle;
-        if (handle != IntPtr.Zero) Resize(handle, width, height);
+        IntPtr bridge = _bridge;
+        if (bridge != IntPtr.Zero) Resize(bridge, width, height);
     }
 
     public void Key(byte ascii, bool down)
     {
-        IntPtr handle = _handle;
-        if (handle != IntPtr.Zero) Key(handle, ascii, down ? 1 : 0);
+        IntPtr bridge = _bridge;
+        if (bridge != IntPtr.Zero) Key(bridge, ascii, down ? 1 : 0);
     }
 
     public void MouseMove(float dx, float dy)
     {
-        IntPtr handle = _handle;
-        if (handle != IntPtr.Zero) MouseMove(handle, dx, dy);
+        IntPtr bridge = _bridge;
+        if (bridge != IntPtr.Zero) MouseMove(bridge, dx, dy);
     }
 
-    /// <summary>Replaces every renderer debug toggle; applied before the next frame.</summary>
-    public void SetDebugFlags(EngineDebugFlags flags)
+    public void EditorRequestSnapshot()
     {
-        IntPtr handle = _handle;
-        if (handle != IntPtr.Zero) SetDebugFlags(handle, (uint)flags);
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorRequestSnapshot(editor);
+    }
+
+    public void EditorSetBool(ObjectHandle obj, string property, bool value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetBool(editor, obj, property, value ? 1 : 0);
+    }
+
+    public void EditorSetInt(ObjectHandle obj, string property, int value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetInt(editor, obj, property, value);
+    }
+
+    public void EditorSetFloat(ObjectHandle obj, string property, float value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetFloat(editor, obj, property, value);
+    }
+
+    public void EditorSetEnum(ObjectHandle obj, string property, long value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetEnum(editor, obj, property, value);
+    }
+
+    public void EditorCall(ObjectHandle obj, string function, EditorRequestId id)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorCall(editor, obj, function, id);
+    }
+
+    public void EditorRename(ObjectHandle obj, string name)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorRename(editor, obj, name);
     }
 
     public void Dispose()
     {
-        IntPtr handle = Interlocked.Exchange(ref _handle, IntPtr.Zero);
-        if (handle == IntPtr.Zero) return;
-        Stop(handle);
+        IntPtr app = Interlocked.Exchange(ref _app, IntPtr.Zero);
+        if (app == IntPtr.Zero) return;
+        _bridge = IntPtr.Zero;
+        _editor = IntPtr.Zero;
+        Stop(app);
     }
 
     public static string LastError() => Marshal.PtrToStringUTF8(LastErrorPtr()) ?? "unknown error";
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void EditorSnapshotCallback(IntPtr userData, IntPtr json);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void EditorCallResultCallback(IntPtr userData, EditorRequestId id, IntPtr json);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void TargetsCreatedCallback(IntPtr userData, IntPtr targets);
@@ -186,24 +214,7 @@ internal sealed class NativeRenderer : IDisposable
     private delegate void ErrorCallback(IntPtr userData, IntPtr message);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void MetricsCallback(IntPtr userData, IntPtr metrics);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void RendererStateCallback(IntPtr userData, IntPtr newState);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct EngineMetricEntry
-    {
-        public IntPtr Name;
-        public double Value;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct EngineFrameMetrics
-    {
-        public uint Count;
-        public IntPtr Entries;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct EngineExternalSlotHandles
@@ -232,8 +243,15 @@ internal sealed class NativeRenderer : IDisposable
         public IntPtr OnTargetsDestroyed;
         public IntPtr OnPresent;
         public IntPtr OnError;
-        public IntPtr OnMetrics;
         public IntPtr OnRendererStateUpdated;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EditorHostCallbacks
+    {
+        public IntPtr UserData;
+        public IntPtr OnSnapshot;
+        public IntPtr OnCallResult;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -244,28 +262,59 @@ internal sealed class NativeRenderer : IDisposable
         public uint Height;
         public IntPtr DeviceUuid;
         public EngineHostCallbacks Callbacks;
+        public EditorHostCallbacks EditorCallbacks;
     }
 
     [DllImport(Library, EntryPoint = "app_start", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr Start(ref AppStartConfig config);
 
-    [DllImport(Library, EntryPoint = "engine_stop", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Library, EntryPoint = "app_stop", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Stop(IntPtr app);
 
+    [DllImport(Library, EntryPoint = "app_bridge", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr Bridge(IntPtr app);
+
+    [DllImport(Library, EntryPoint = "app_editor", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr EditorChannel(IntPtr app);
+
     [DllImport(Library, EntryPoint = "engine_release_slot", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void ReleaseSlot(IntPtr app, uint slotIndex);
+    private static extern void ReleaseSlot(IntPtr bridge, uint slotIndex);
 
     [DllImport(Library, EntryPoint = "engine_resize", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void Resize(IntPtr app, uint width, uint height);
+    private static extern void Resize(IntPtr bridge, uint width, uint height);
 
     [DllImport(Library, EntryPoint = "engine_key", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void Key(IntPtr app, byte ascii, int down);
+    private static extern void Key(IntPtr bridge, byte ascii, int down);
 
     [DllImport(Library, EntryPoint = "engine_mouse_move", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void MouseMove(IntPtr app, float dx, float dy);
+    private static extern void MouseMove(IntPtr bridge, float dx, float dy);
 
-    [DllImport(Library, EntryPoint = "engine_set_debug_flags", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void SetDebugFlags(IntPtr app, uint bits);
+    [DllImport(Library, EntryPoint = "editor_request_snapshot", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorRequestSnapshot(IntPtr editor);
+
+    [DllImport(Library, EntryPoint = "editor_set_bool", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetBool(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property, int value);
+
+    [DllImport(Library, EntryPoint = "editor_set_int", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetInt(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property, int value);
+
+    [DllImport(Library, EntryPoint = "editor_set_float", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetFloat(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property, float value);
+
+    [DllImport(Library, EntryPoint = "editor_set_enum", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetEnum(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property, long value);
+
+    [DllImport(Library, EntryPoint = "editor_call", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorCall(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string function, EditorRequestId id);
+
+    [DllImport(Library, EntryPoint = "editor_rename", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorRename(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [DllImport(Library, EntryPoint = "engine_last_error",CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr LastErrorPtr();

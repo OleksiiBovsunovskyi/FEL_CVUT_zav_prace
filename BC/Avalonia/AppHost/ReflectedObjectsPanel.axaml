@@ -1,0 +1,76 @@
+  <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AppView.Editor.ViewModels"
+             xmlns:model="using:AppView.Editor.Model"
+             xmlns:numeric="clr-namespace:AppView.CustomControlls.NumericVariableField;assembly=AppView"
+             x:Class="AppHost.ReflectedObjectsPanel"
+             x:DataType="vm:ReflectedObjectsViewModel">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="400">
+    <ItemsControl ItemsSource="{Binding Objects}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ReflectedObjectViewModel">
+          <Border Background="#99000000" CornerRadius="4" Padding="6" Margin="0,0,0,4">
+            <StackPanel Spacing="4">
+              <!-- Object name and type -->
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                <TextBlock Text="{Binding TypeName}" Opacity="0.6" />
+              </StackPanel>
+              
+              <ItemsControl ItemsSource="{Binding Properties}">
+                <ItemsControl.DataTemplates>
+                  <!--Boolean properties -->
+                  <DataTemplate DataType="vm:BoolPropertyViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                      <CheckBox IsChecked="{Binding Value}" />
+                    </StackPanel>
+                  </DataTemplate>
+                  <!-- Int properties -->
+                  <DataTemplate DataType="vm:IntPropertyViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                      <numeric:NumericVariableField Value="{Binding Value}" FormatString="0" Increment="1" MinWidth="120" />
+                    </StackPanel>
+                  </DataTemplate>
+                  <!-- Float properties -->
+                  <DataTemplate DataType="vm:FloatPropertyViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                      <numeric:NumericVariableField Value="{Binding Value}" FormatString="0.###" Increment="0.1" MinWidth="120" />
+                    </StackPanel>
+                  </DataTemplate>
+                  <!-- Enum properties -->
+                  <DataTemplate DataType="vm:EnumPropertyViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                      <ComboBox ItemsSource="{Binding Enumerators}" SelectedItem="{Binding Selected}" MinWidth="120">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="model:EditorEnumerator">
+                            <TextBlock Text="{Binding Name}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.DataTemplates>
+              </ItemsControl>
+
+              <ItemsControl ItemsSource="{Binding Functions}">
+                <ItemsControl.ItemTemplate>
+                  <!--Editor functions -->
+                  <DataTemplate x:DataType="vm:FunctionViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Button Content="{Binding Name}" Command="{Binding Call}" />
+                      <TextBlock Text="{Binding ResultText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </ScrollViewer>
+</UserControl>

@@ -1,85 +1,79 @@
 using AppView;
 using AppView.CustomControlls.CollumGraph;
+using AppView.Editor.Model;
+using AppView.Editor.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Threading;
 
 namespace AppHost;
 
 public partial class MainWindow : Window
 {
-    private readonly DispatcherTimer _graphTimer;
+   private const string FrameMetricsFunction = "getFrameMetrics";
+
+    private static readonly Color[] SegmentColors =
+    [
+        Colors.Red, Colors.Orange, Colors.MediumPurple, Colors.Gold, Colors.DeepSkyBlue, Colors.ForestGreen,
+        Colors.DodgerBlue,
+    ];
+
+    private ReflectedObjectsViewModel? _objects;
+    private EditorFunctionPoller? _frameMetrics;
+    private bool _closed;
 
     public MainWindow()
     {
         InitializeComponent();
         Renderer.CursorCapturedChanged += UpdateInputState;
         UpdateInputState(Renderer.IsCursorCaptured);
-        Renderer.FrameMetricsReceived += AppendStatsColumn;
         Renderer.RendererStateUpdated += UpdateRendererStatus;
         TestGraph.ValueMax = 16; //16ms frame budget, probably will expose setting to control this.
 
-        ShowVertPosBits.IsCheckedChanged += (_, _) => UpdateDebugFlags();
-        ShowMeshlets.IsCheckedChanged += (_, _) => UpdateDebugFlags();
-        ShowMeshletsBounds.IsCheckedChanged += (_, _) => UpdateDebugFlags();
+        Renderer.EditorAvailable += ConnectEditor;
+        if (Renderer.Editor is { } editor) ConnectEditor(editor);
+        RequestAnimationFrame(PollFrameMetrics);
     }
 
-    private void UpdateDebugFlags()
+    protected override void OnClosed(EventArgs e)
     {
-        var flags = EngineDebugFlags.None;
-        if (ShowVertPosBits.IsChecked == true) flags |= EngineDebugFlags.ShowVertexPositionSize;
-        if (ShowMeshlets.IsChecked == true) flags |= EngineDebugFlags.ShowMeshlets;
-        if (ShowMeshletsBounds.IsChecked == true) flags |= EngineDebugFlags.ShowMeshletSpheres;
-        Renderer.DebugFlags = flags;
+        _closed = true;
+        _frameMetrics?.Dispose();
+        _frameMetrics = null;
+        _objects?.Dispose();
+        _objects = null;
+        base.OnClosed(e);
     }
-    
-    private void AppendStatsColumn(IReadOnlyList<AppView.FrameMetric> metric)
+
+    private void ConnectEditor(EditorClient editor)
     {
-        var segments = new List<ColumnSegment> { };
+        _objects?.Dispose();
+        _objects = new ReflectedObjectsViewModel(editor);
+        ObjectsPanel.DataContext = _objects;
+
+        _frameMetrics?.Dispose();
+        _frameMetrics = new EditorFunctionPoller(editor, FrameMetricsFunction);
+        _frameMetrics.ResultReceived += AppendStatsColumn;
+    }
+
+    private void PollFrameMetrics(TimeSpan _)
+    {
+        if (_closed) return;
+        _frameMetrics?.Poll();
+        RequestAnimationFrame(PollFrameMetrics);
+    }
+
+    private void AppendStatsColumn(EditorCallResult metrics)
+    {
+        var segments = new List<ColumnSegment>();
         double total = 0;
-        foreach (var frameMetric in metric)
+        foreach (EditorField field in metrics.Fields)
         {
-            switch (frameMetric.Name)
-            {
-                case "scatter_instances":
-                    segments.Add(new(Colors.Red, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "build_draw_commands":
-                    segments.Add(new(Colors.Orange, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "mesh draw":
-                    segments.Add(new(Colors.ForestGreen, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "draw callback":
-                    segments.Add(new(Colors.DodgerBlue, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "build depth pyramid end":
-                    segments.Add(new(Colors.MediumPurple, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "Deferred renderer: Visibility pass":
-                    segments.Add(new(Colors.Gold, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "Deferred renderer: Draw pass":
-                    segments.Add(new(Colors.DeepSkyBlue, frameMetric.Value));
-                    total += frameMetric.Value;
-                    break;
-                case "instances":           //Probably will go into separate graph or just as numbers 
-                case "instances_drawn":     //Probably will go into separate graph or just as numbers       
-                case "instances_culled":    //Probably will go into separate graph or just as numbers        
-                case "meshlets_drawn":      //Probably will go into separate graph or just as numbers      
-                case "meshlets_culled":     //Probably will go into separate graph or just as numbers       
-                case "triangles_submitted": //Probably will go into separate graph or just as numbers           
-                case "triangles_drawn":     //Probably will go into separate graph or just as numbers       
-                    break;
-            }
+            if (field.Kind != EditorValueKind.Float) continue;
+            double milliseconds = field.Value.GetDouble();
+            segments.Add(new(SegmentColors[segments.Count % SegmentColors.Length], milliseconds));
+            total += milliseconds;
         }
-        
+
         TestGraph.AppendColumn(segments, total);
     }
 
