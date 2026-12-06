@@ -14,3 +14,8 @@ void Object::onAddedToScene(Scene& scene) {
 
     flushSubscriptions();
 }
+
+void Object::appendEventTargets(std::vector<const EventCapable*>& targets) const {
+    targets.push_back(this);
+    for (const auto& component : components_) targets.push_back(component.get());
+}

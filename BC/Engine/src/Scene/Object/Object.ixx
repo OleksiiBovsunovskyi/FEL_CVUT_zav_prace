@@ -1,4 +1,6 @@
 module;
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -12,6 +14,23 @@ export import :Transformable;
 export import :Event;
 
 export class Scene;
+
+/// Index of an Object's storage slot in its Scene.
+export using ObjectSlotIndex = uint32_t;
+
+/**
+ * Identifies one Object in its Scene.
+ * Stale once the Object is removed; a stale handle resolves to null in Scene::getObject().
+ */
+export struct ObjectHandle {
+    static constexpr ObjectSlotIndex INVALID_SLOT = std::numeric_limits<ObjectSlotIndex>::max();
+
+    ObjectSlotIndex slot       = INVALID_SLOT;
+    /// Removals the slot had seen when the handle was issued.
+    uint32_t        generation = 0;
+
+    friend constexpr bool operator==(ObjectHandle, ObjectHandle) = default;
+};
 
 /**
  * Something placed in the world.
@@ -74,6 +93,9 @@ public:
      */
     [[nodiscard]] Scene* getScene() const { return scene_; }
 
+    /// @return this Object's handle in its Scene; invalid before it joins one.
+    [[nodiscard]] ObjectHandle getHandle() const { return handle_; }
+
 protected:
     /**
      * Called when object transform changed
@@ -95,8 +117,15 @@ private:
     /// Hands everything subscribed so far to the Scene, if there is one yet.
     void flushSubscriptions();
 
+    /**
+     * Appends this Object and each of its components, as event targets.
+     * @param targets list to append to
+     */
+    void appendEventTargets(std::vector<const EventCapable*>& targets) const;
+
     std::vector<std::unique_ptr<Component>> components_;
     Scene*                                  scene_ = nullptr;
+    ObjectHandle                            handle_{};
 
     /* Where subscriptions wait while this Object has no Scene to put them in.
      * Empty from the moment it joins one, since everything after that routes

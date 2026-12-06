@@ -1,5 +1,6 @@
 module;
 #include <cstddef>
+#include <span>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -113,6 +114,15 @@ public:
     /// Appends every list of `from` to this one's and empties `from`.
     constexpr void take(EventSubscriptions& from) {
         (listFor<Events>().take(from.template listFor<Events>()), ...);
+    }
+
+    /**
+     * Drops every subscription, of every event, whose target is one of targets.
+     * @param targets subscribers to drop
+     * @note broadcast() must not be running.
+     */
+    constexpr void unsubscribe(std::span<const EventCapable* const> targets) {
+        (listFor<Events>().unsubscribe(targets), ...);
     }
 
     /// Drops every subscription, of every event.

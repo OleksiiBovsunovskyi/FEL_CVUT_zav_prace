@@ -1,5 +1,6 @@
 module;
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -33,12 +34,22 @@ public:
      */
     template <typename T>
     T& addObject(std::unique_ptr<T> object) {
-        T& stored = *object;
-        objects_.push_back(std::move(object));
+        T& stored      = *object;
+        stored.handle_ = storeObject(std::move(object));
         subscriptions_.subscribe(stored);
         stored.onAddedToScene(*this);
         return stored;
     }
+
+    /**
+     * Destroys an Object with its components.
+     * @param handle Object to remove
+     * @return false when handle names no live Object
+     */
+    bool removeObject(ObjectHandle handle);
+
+    /// @return the live Object handle names, or null when it was removed.
+    [[nodiscard]] Object* getObject(ObjectHandle handle) const;
 
     void clearObjects();
 
@@ -54,8 +65,8 @@ public:
      */
     void input(const InputEventData& event);
 
-    [[nodiscard]] std::size_t getObjectsCount() const { return objects_.size(); }
-    [[nodiscard]] bool isEmpty() const { return objects_.empty(); }
+    [[nodiscard]] std::size_t getObjectsCount() const { return liveObjectCount_; }
+    [[nodiscard]] bool isEmpty() const { return liveObjectCount_ == 0; }
 
     /// What the components registered themselves in.
     [[nodiscard]] DrawList& getDrawList() { return drawList_; }
@@ -74,9 +85,37 @@ private:
      * written to after its lifetime ended. */
     DrawList drawList_;
 
+    struct ObjectSlot {
+        std::unique_ptr<Object> object;
+        uint32_t                generation = 0;
+    };
 
-    std::vector<std::unique_ptr<Object>> objects_;
+    /**
+     * Puts object in a free slot, or a new one.
+     * @param object Object to own
+     * @return handle of the slot it went into
+     */
+    ObjectHandle storeObject(std::unique_ptr<Object> object);
+
+    /**
+     * Unsubscribes, destroys and frees the Object in slot.
+     * @param slot occupied slot index
+     * @note broadcast() must not be running.
+     */
+    void destroyObject(ObjectSlotIndex slot);
+
+    /// Destroys the Objects removeObject() was given during a broadcast.
+    void destroyPendingRemovals();
+
+    std::vector<ObjectSlot>      slots_;
+    std::vector<ObjectSlotIndex> freeSlots_;
+    /// Removed during a broadcast, destroyed once it returns.
+    std::vector<ObjectHandle>    pendingRemovals_;
+    std::size_t                  liveObjectCount_ = 0;
+    /// Broadcasts in progress; tick() and input() can nest through a handler.
+    uint32_t                     broadcastDepth_  = 0;
+
     CameraComponent* activeCamera_ = nullptr;
- 
+
     AllEventSubscriptions subscriptions_;
 };

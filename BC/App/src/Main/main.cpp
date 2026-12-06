@@ -19,6 +19,7 @@ import VkScene;
 import RenderComponent;
 import MultiMesh;
 import Player;
+import MonkeyCarrousel;
 
 /**
  * Starts the engine and scene on a dedicated native thread.
@@ -62,6 +63,15 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
 
                 Player& player = app.getScene().addObject(std::make_unique<Player>());
                 player.getMovement().setSpeed(1);
+                const std::filesystem::path monkeyPath = root / "Assets" / "FatMonkey.pmma";
+                std::shared_ptr<MultiMesh> monkeyMesh = app.getLoader().loadModel(monkeyPath);
+                if (!monkeyMesh) {
+                    raw->bridge.notifyError("failed to load " + monkeyPath.string());
+                    return;
+                }
+                auto& carrousel = app.getScene().addObject(
+                    std::make_unique<MonkeyCarrousel>(40.0f, monkeyMesh, 1'000, 1.0f));
+                carrousel.spawnMonkeys(1'000'000);
 
                 app.notifyAppStateUpdate("Running");
                 app.run();

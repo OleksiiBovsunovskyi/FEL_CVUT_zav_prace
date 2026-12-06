@@ -1,5 +1,7 @@
 module;
+#include <algorithm>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 export module VkScene:Subscribers;
@@ -35,6 +37,16 @@ public:
     constexpr void take(Subscribers& from) {
         entries_.insert(entries_.end(), from.entries_.begin(), from.entries_.end());
         from.entries_.clear();
+    }
+
+    /**
+     * Drops every subscription whose target is one of targets.
+     * @param targets subscribers to drop
+     */
+    constexpr void unsubscribe(std::span<const Target* const> targets) {
+        std::erase_if(entries_, [targets](const Entry& entry) {
+            return std::ranges::find(targets, entry.target) != targets.end();
+        });
     }
 
     /**
