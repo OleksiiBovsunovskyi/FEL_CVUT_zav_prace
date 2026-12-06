@@ -20,3 +20,4 @@ set_property(TARGET app PROPERTY CXX_STANDARD_REQUIRED ON)
 
 engine_bake_assets(app "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
 engine_build_shaders(app)
+engine_generate_reflection(app ROOTS "${CMAKE_CURRENT_SOURCE_DIR}/src" MODULES ${APP_MODULES})

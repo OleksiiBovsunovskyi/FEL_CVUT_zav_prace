@@ -3,7 +3,6 @@ module;
 #include <cstdint>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,26 +47,6 @@ std::optional<vk::Extent2D> PresentationBridge::requestedExtent() const {
     return requestedExtent_;
 }
 
-void PresentationBridge::requestDebugFlags(EngineDebugFlags flags) {
-    std::lock_guard lock(inputMutex_);
-    pendingDebugFlags_ = flags;
-}
-
-std::optional<EngineDebugFlags> PresentationBridge::takeDebugFlags() {
-    std::lock_guard lock(inputMutex_);
-    return std::exchange(pendingDebugFlags_, std::nullopt);
-}
-
-void PresentationBridge::requestRendererSettings(EngineRendererSettings settings) {
-    std::lock_guard lock(inputMutex_);
-    pendingRendererSettings_ = settings;
-}
-
-std::optional<EngineRendererSettings> PresentationBridge::takeRendererSettings() {
-    std::lock_guard lock(inputMutex_);
-    return std::exchange(pendingRendererSettings_, std::nullopt);
-}
-
 void PresentationBridge::requestStop() {
     {
         std::lock_guard lock(slotMutex_);
@@ -109,8 +88,8 @@ void PresentationBridge::presentSlot(uint32_t slotIndex) {
         std::lock_guard lock(slotMutex_);
         if (slotIndex < slotPresented_.size()) slotPresented_[slotIndex] = true;
     }
-    if (callbacks_.onPresent)
-        callbacks_.onPresent(callbacks_.userData, slotIndex);
+    if (handlers_.onPresent)
+        handlers_.onPresent(slotIndex);
     else
         releaseSlot(slotIndex);
 }
@@ -124,33 +103,20 @@ void PresentationBridge::releaseSlot(uint32_t slotIndex) {
 }
 
 void PresentationBridge::notifyTargetsCreated(const EngineTargetSet& targets) const {
-    if (callbacks_.onTargetsCreated)
-        callbacks_.onTargetsCreated(callbacks_.userData, &targets);
+    if (handlers_.onTargetsCreated) handlers_.onTargetsCreated(targets);
 }
 
 void PresentationBridge::notifyTargetsDestroyed() const {
-    if (callbacks_.onTargetsDestroyed)
-        callbacks_.onTargetsDestroyed(callbacks_.userData);
+    if (handlers_.onTargetsDestroyed) handlers_.onTargetsDestroyed();
 }
 
 void PresentationBridge::notifyError(const std::string& message) const {
     setLastError(message);
-    if (callbacks_.onError)
-        callbacks_.onError(callbacks_.userData, message.c_str());
-}
-
-void PresentationBridge::notifyMetrics(std::span<const EngineMetricEntry> entries) const {
-    if (!callbacks_.onMetrics || entries.empty()) return;
-    const EngineFrameMetrics frame{
-        .count   = static_cast<uint32_t>(entries.size()),
-        .entries = entries.data(),
-    };
-    callbacks_.onMetrics(callbacks_.userData, &frame);
+    if (handlers_.onError) handlers_.onError(message);
 }
 
 void PresentationBridge::notifyEngineStateUpdate(const std::string& newState) const {
-    if (!callbacks_.onRendererStateUpdated) return;
-    callbacks_.onRendererStateUpdated(callbacks_.userData, newState.c_str());
+    if (handlers_.onRendererStateUpdated) handlers_.onRendererStateUpdated(newState);
 }
 
 void PresentationBridge::setLastError(std::string message) {
@@ -162,39 +128,21 @@ const char* PresentationBridge::lastError() {
 }
 
 //Engine API for the presentation layer
-ENGINE_API void engine_stop(AppHandle* app) {
-    if (!app) return;
-    try {
-        app->bridge.requestStop();
-        if (app->worker.joinable()) app->worker.join();
-        delete app;
-    } catch (...) {
-    }
+ENGINE_API void engine_release_slot(PresentationBridge* bridge, uint32_t slotIndex) {
+    if (bridge) bridge->releaseSlot(slotIndex);
 }
 
-ENGINE_API void engine_release_slot(AppHandle* app, uint32_t slotIndex) {
-    if (app) app->bridge.releaseSlot(slotIndex);
+ENGINE_API void engine_resize(PresentationBridge* bridge, uint32_t width, uint32_t height) {
+    if (bridge && width > 0 && height > 0)
+        bridge->requestResize({width, height});
 }
 
-ENGINE_API void engine_resize(AppHandle* app, uint32_t width, uint32_t height) {
-    if (app && width > 0 && height > 0)
-        app->bridge.requestResize({width, height});
+ENGINE_API void engine_key(PresentationBridge* bridge, uint8_t ascii, int down) {
+    if (bridge) bridge->pushKey(ascii, down != 0);
 }
 
-ENGINE_API void engine_key(AppHandle* app, uint8_t ascii, int down) {
-    if (app) app->bridge.pushKey(ascii, down != 0);
-}
-
-ENGINE_API void engine_mouse_move(AppHandle* app, float dx, float dy) {
-    if (app) app->bridge.pushMouseMove(dx, dy);
-}
-
-ENGINE_API void engine_set_debug_flags(AppHandle* app, EngineDebugFlags flags) {
-    if (app) app->bridge.requestDebugFlags(flags);
-}
-
-ENGINE_API void engine_set_renderer_settings(AppHandle* app, EngineRendererSettings settings) {
-    if (app) app->bridge.requestRendererSettings(settings);
+ENGINE_API void engine_mouse_move(PresentationBridge* bridge, float dx, float dy) {
+    if (bridge) bridge->pushMouseMove(dx, dy);
 }
 
 ENGINE_API const char* engine_last_error() {

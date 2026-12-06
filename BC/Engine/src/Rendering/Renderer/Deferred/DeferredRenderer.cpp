@@ -7,6 +7,7 @@ module;
 module DeferredRenderer;
 
 import vulkan;
+import Metrics;
 import Frame;
 import GPUTypes;
 import Logger;
@@ -73,7 +74,7 @@ void DeferredRenderer::render(const RenderInputs& inputs, SharedResources& share
                                preparedMeshDraw.indirectCommands,
                                preparedMeshDraw.indirectCount,
                                preparedMeshDraw.instanceCount, inputs.textureSet);
-        inputs.timings.mark(cmd, "Deferred renderer: Visibility pass");
+        inputs.timings.mark(cmd, &FrameMetrics::visibilityPass);
         cmd.endRendering();
 
         depthAttachment.loadOp = vk::AttachmentLoadOp::eLoad;
@@ -100,11 +101,11 @@ void DeferredRenderer::render(const RenderInputs& inputs, SharedResources& share
             .visibilityBufferSlot = visibilityBufferSlot.value
         };
         drawPass_.record(cmd, recording.extent(), deferredDrawPush, inputs.textureSet);
-        inputs.timings.mark(cmd, "Deferred renderer: Draw pass");
+        inputs.timings.mark(cmd, &FrameMetrics::drawPass);
     }
     if (inputs.drawCallback) {
         inputs.drawCallback(cmd, recording.extent());
-        inputs.timings.mark(cmd, "draw callback");
+        inputs.timings.mark(cmd, &FrameMetrics::drawCallback);
     }
     cmd.endRendering();
 }

@@ -29,14 +29,14 @@ GpuPtr<GPUDrawCounters> GpuDrawStats::beginFrame(Frame::Recording& recording,
         if (const std::optional<GPUDrawCounters> counters = records_.read(frameInFlight)) {
             latest_ = *counters;
 
-            Metrics& metrics = Metrics::get();
-            metrics.set("instances", latest_.instances);
-            metrics.set("instances_drawn", latest_.instancesDrawn);
-            metrics.set("instances_culled", latest_.instances - latest_.instancesDrawn);
-            metrics.set("meshlets_drawn", latest_.meshletsDrawn);
-            metrics.set("meshlets_culled", latest_.meshletsCulled);
-            metrics.set("triangles_submitted", latest_.trianglesSubmitted);
-            metrics.set("triangles_drawn", latest_.trianglesDrawn);
+            FrameMetrics& metrics      = Metrics::get().current();
+            metrics.instances          = static_cast<int32_t>(latest_.instances);
+            metrics.instancesDrawn     = static_cast<int32_t>(latest_.instancesDrawn);
+            metrics.instancesCulled    = static_cast<int32_t>(latest_.instances - latest_.instancesDrawn);
+            metrics.meshletsDrawn      = static_cast<int32_t>(latest_.meshletsDrawn);
+            metrics.meshletsCulled     = static_cast<int32_t>(latest_.meshletsCulled);
+            metrics.trianglesSubmitted = static_cast<int32_t>(latest_.trianglesSubmitted);
+            metrics.trianglesDrawn     = static_cast<int32_t>(latest_.trianglesDrawn);
         }
     }
 

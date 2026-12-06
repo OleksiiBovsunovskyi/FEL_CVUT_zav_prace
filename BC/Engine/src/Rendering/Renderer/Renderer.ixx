@@ -77,11 +77,6 @@ public:
     /// @return counters of the most recently completed recording.
     [[nodiscard]] const GpuDrawStats& drawStats() const { return drawStats_; }
 
-    /// @return GPU time per pass of the most recently completed recording.
-    [[nodiscard]] std::span<const GpuPassTimings::Timing> timings() const {
-        return timings_.timings();
-    }
-    
     DebugFlags getDebugFlags() const { return debugFlags_; }
     void setDebugFlags(DebugFlags flags) { debugFlags_ = flags; }
 

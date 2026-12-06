@@ -2,10 +2,10 @@ module;
 
 #include <array>
 #include <cstdint>
-#include <span>
 
 export module GpuPassTimings;
 
+export import Metrics;
 import vulkan;
 import Frame;
 import FrameInFlightIndex;
@@ -18,12 +18,6 @@ import VulkanContext;
  */
 export class GpuPassTimings {
 public:
-    /** One recorded interval. */
-    struct Timing {
-        const char* name = nullptr;
-        float milliseconds = 0.0f;
-    };
-
     GpuPassTimings() = default;
     ~GpuPassTimings() { destroy(); }
 
@@ -42,7 +36,7 @@ public:
     void destroy();
 
     /**
-     * Publishes the intervals this slot recorded when it was last used and
+     * Publishes the intervals this slot recorded when it was last used to Metrics and
      * opens a new chain of marks.
      * @param recording active frame recording.
      * @note Records vkCmdResetQueryPool, which is illegal inside a dynamic
@@ -52,15 +46,9 @@ public:
 
     /**
      * Closes the interval that began at the previous mark.
-     * @param name interval label.
-     * @note The label must outlive the two recordings it takes to publish.
+     * @param metric FrameMetrics field the interval is published to
      */
-    void mark(vk::CommandBuffer commandBuffer, const char* name);
-
-    /// @return the intervals of the most recently completed recording.
-    [[nodiscard]] std::span<const Timing> timings() const {
-        return {timings_.data(), timingCount_};
-    }
+    void mark(vk::CommandBuffer commandBuffer, PassTiming metric);
 
 private:
     /// Marks one recording can write, the opening one included.
@@ -68,16 +56,17 @@ private:
 
     struct Slot {
         vk::QueryPool pool;
-        std::array<const char*, MAX_MARKS> names{};
+        /// Field of the interval each mark closes; the opening mark's entry is null.
+        std::array<PassTiming, MAX_MARKS> metrics{};
         uint32_t markCount = 0;
     };
 
     void publish(Slot& slot);
+    /// @return false when the current slot has no free mark.
+    bool writeTimestamp(vk::CommandBuffer commandBuffer);
 
     vk::Device device_ = nullptr;
     std::array<Slot, FRAMES_IN_FLIGHT> slots_{};
-    std::array<Timing, MAX_MARKS> timings_{};
-    uint32_t timingCount_ = 0;
     Slot* current_ = nullptr;
     /// vk::PhysicalDeviceLimits::timestampPeriod; nanoseconds per tick.
     float nanosecondsPerTick_ = 0.0f;

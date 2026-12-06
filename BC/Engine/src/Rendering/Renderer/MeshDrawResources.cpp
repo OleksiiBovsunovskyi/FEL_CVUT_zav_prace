@@ -16,6 +16,7 @@ module;
 module MeshDrawResources;
 
 import vulkan;
+import Metrics;
 import vk_mem_alloc;
 import Logger;
 import VkUtil;
@@ -219,7 +220,7 @@ PreparedMeshDraw MeshDrawResources::prepare(
     scatter.updateCount = updates.gpu.count;
     scatterInstances_.record(commandBuffer, scatter, updates.gpu.count);
     
-    timings.mark(commandBuffer, "scatter_instances");
+    timings.mark(commandBuffer, &FrameMetrics::scatterInstances);
     
     fillBufferWithZero(commandBuffer, spans.count.region);
 
@@ -242,7 +243,7 @@ PreparedMeshDraw MeshDrawResources::prepare(
                         {slot.drawData, MESH_SHADER_READ},
                         {slot.commands, INDIRECT_READ},
                         {slot.count, INDIRECT_READ}});
-    timings.mark(commandBuffer, "build_draw_commands");
+    timings.mark(commandBuffer, &FrameMetrics::buildDrawCommands);
 
     return PreparedMeshDraw{spans.instances.gpu.data, spans.drawData.gpu.data,
                             spans.commands.region, spans.count.region, instanceCount};

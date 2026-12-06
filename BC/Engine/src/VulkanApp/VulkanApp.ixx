@@ -2,7 +2,10 @@ module;
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <span>
+#include <string>
+#include <utility>
 
 export module VulkanApp;
 
@@ -56,6 +59,14 @@ public:
     /// Usable only after init(): loading needs the device and the buffers.
     [[nodiscard]] ModelLoader& getLoader() { return loader_; }
 
+    /// Valid for the app's lifetime; settings set here apply from the next frame drawn.
+    [[nodiscard]] Renderer& getRenderer() { return renderer_; }
+
+    /**
+     * @param handler called on the render thread at the start of every frame, before input and tick
+     */
+    void setBeforeFrameHandler(std::function<void(Scene&)> handler) { beforeFrame_ = std::move(handler); }
+
     void notifyAppStateUpdate(const std::string &newState) const {
         bridge_->notifyEngineStateUpdate(newState);
     }
@@ -78,6 +89,7 @@ private:
 
     int                   lastFrameMs_ = 0;
     Scene                 scene_;
+    std::function<void(Scene&)> beforeFrame_;
 
     vk::Device device_ = nullptr;
 

@@ -1,0 +1,4 @@
+# Reflection: type registry filled by the code ReflectionTool generates, and the CLASS/PROPERTY/EDITOR_FUNCTION markers.
+name = "Reflection"
+depends = ["Scene"]
+include_dirs = ["${VK_SRC}/Reflection"]

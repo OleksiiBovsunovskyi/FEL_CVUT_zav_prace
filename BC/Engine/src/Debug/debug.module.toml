@@ -1,3 +1,4 @@
 # Debug: GPU timings, draw stats, metrics.
 name = "Debug"
 depends = ["Core"]
+include_dirs = ["${VK_SRC}/Reflection"]

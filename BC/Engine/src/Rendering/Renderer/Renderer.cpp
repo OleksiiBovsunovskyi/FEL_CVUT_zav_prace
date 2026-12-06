@@ -10,6 +10,7 @@ module;
 module Renderer;
 
 import vulkan;
+import Metrics;
 import Logger;
 import VkUtil;
 import Image;
@@ -167,7 +168,7 @@ void Renderer::render(Frame::Recording& recording,
                                        std::max(1u, pyramidExtent.height / DEPTH_PYRAMID_TILE),
                                        textures_->set());
 
-        timings_.mark(cmd, "build depth pyramid end");
+        timings_.mark(cmd, &FrameMetrics::buildDepthPyramid);
         depthPyramidViewProjection_ = viewProjection;
     }
     depthPyramidBuiltLastFrame_ = settings_.bUseHiZOC;

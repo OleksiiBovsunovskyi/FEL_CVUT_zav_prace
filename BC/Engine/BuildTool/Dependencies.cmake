@@ -70,7 +70,14 @@ FetchContent_Declare(meshoptimizer
         GIT_SHALLOW    TRUE
 )
 
-FetchContent_MakeAvailable(vk-bootstrap vma fastgltf meshoptimizer stb bc7enc)
+# glaze: JSON writer for the editor's replies, header-only.
+FetchContent_Declare(glaze
+        GIT_REPOSITORY https://github.com/stephenberry/glaze.git
+        GIT_TAG        v9.1.0
+        GIT_SHALLOW    TRUE
+)
+
+FetchContent_MakeAvailable(vk-bootstrap vma fastgltf meshoptimizer stb bc7enc glaze)
 
 # glm 1.0.1 asks for CMake 3.6; CMake 4 deprecates anything below 3.10.
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)

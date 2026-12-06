@@ -8,6 +8,7 @@ module;
 module ForwardRenderer;
 
 import vulkan;
+import Metrics;
 import VkUtil;
 import RendererConfig;
 import Logger;
@@ -60,11 +61,11 @@ void ForwardRenderer::render(const RenderInputs& inputs,
                          preparedMeshDraw.indirectCommands,
                          preparedMeshDraw.indirectCount,
                          preparedMeshDraw.instanceCount, inputs.textureSet);
-        inputs.timings.mark(cmd, "mesh draw");
+        inputs.timings.mark(cmd, &FrameMetrics::meshDraw);
     }
     if (inputs.drawCallback) {
         inputs.drawCallback(cmd, recording.extent());
-        inputs.timings.mark(cmd, "draw callback");
+        inputs.timings.mark(cmd, &FrameMetrics::drawCallback);
     }
     cmd.endRendering();
 }

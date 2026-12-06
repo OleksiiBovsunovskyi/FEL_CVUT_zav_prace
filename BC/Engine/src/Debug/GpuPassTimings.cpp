@@ -15,7 +15,7 @@ namespace {
 /// e64 with eWithAvailability writes the value and its availability per query.
 constexpr vk::DeviceSize RESULT_STRIDE = 2 * sizeof(uint64_t);
 
-constexpr float NANOSECONDS_PER_MILLISECOND = 1.0e6f;
+constexpr double NANOSECONDS_PER_MILLISECOND = 1.0e6;
 
 } // namespace
 
@@ -69,15 +69,11 @@ void GpuPassTimings::publish(Slot& slot) {
         return;
     }
 
-    timingCount_ = 0;
     for (uint32_t mark = 1; mark < slot.markCount; ++mark) {
-        if (raw[(mark - 1) * 2 + 1] == 0 || raw[mark * 2 + 1] == 0) continue;
+        if (!slot.metrics[mark] || raw[(mark - 1) * 2 + 1] == 0 || raw[mark * 2 + 1] == 0) continue;
         const uint64_t ticks = raw[mark * 2] - raw[(mark - 1) * 2];
-        const Timing timing{slot.names[mark],
-                            static_cast<float>(ticks) * nanosecondsPerTick_ /
-                                NANOSECONDS_PER_MILLISECOND};
-        timings_[timingCount_++] = timing;
-        Metrics::get().set(timing.name, timing.milliseconds);
+        Metrics::get().current().*slot.metrics[mark] = static_cast<float>(
+            static_cast<double>(ticks) * nanosecondsPerTick_ / NANOSECONDS_PER_MILLISECOND);
     }
 }
 
@@ -91,14 +87,19 @@ void GpuPassTimings::beginFrame(Frame::Recording& recording) {
     commandBuffer.resetQueryPool(slot.pool, 0, MAX_MARKS);
     slot.markCount = 0;
     current_ = &slot;
-    mark(commandBuffer, nullptr);
+    writeTimestamp(commandBuffer);
 }
 
-void GpuPassTimings::mark(vk::CommandBuffer commandBuffer, const char* name) {
-    if (!current_ || current_->markCount >= MAX_MARKS) return;
+void GpuPassTimings::mark(vk::CommandBuffer commandBuffer, PassTiming metric) {
+    if (!current_) return;
+    const uint32_t markIndex = current_->markCount;
+    if (writeTimestamp(commandBuffer)) current_->metrics[markIndex] = metric;
+}
 
-    current_->names[current_->markCount] = name;
+bool GpuPassTimings::writeTimestamp(vk::CommandBuffer commandBuffer) {
+    if (!current_ || current_->markCount >= MAX_MARKS) return false;
     commandBuffer.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands,
                                   current_->pool, current_->markCount);
     ++current_->markCount;
+    return true;
 }

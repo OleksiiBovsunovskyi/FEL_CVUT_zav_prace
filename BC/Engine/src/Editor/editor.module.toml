@@ -1,0 +1,5 @@
+# Editor: queue of UI requests on reflected Objects, applied on the thread owning the Scene, and its C ABI.
+name = "Editor"
+object = true
+depends = ["Reflection", "Logging"]
+private_depends = ["glaze::glaze"]
