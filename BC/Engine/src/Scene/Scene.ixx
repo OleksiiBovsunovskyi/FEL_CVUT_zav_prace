@@ -1,7 +1,12 @@
 module;
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -9,6 +14,7 @@ module;
 
 export module VkScene;
 
+import Logger;
 export import :Transformable;
 export import :Subscribers;
 export import :EventCapable;
@@ -54,6 +60,31 @@ public:
     void clearObjects();
 
     /**
+     * Calls visit(Object&) for every live Object, in slot order.
+     * @note visit must not add or remove Objects.
+     */
+    template <std::invocable<Object&> Visit>
+    void forEachObject(Visit&& visit) const {
+        for (const ObjectSlot& slot : slots_)
+            if (slot.object) visit(*slot.object);
+    }
+
+    /**
+     * Names an Object; names are unique per Scene.
+     * A taken name gets the first free suffix: Lamp, Lamp_1, Lamp_2;
+     * @param handle Object to name
+     * @param name requested name; empty removes the Object's name
+     * @return the name stored, empty when handle names no live Object
+     */
+    std::string_view setObjectName(ObjectHandle handle, std::string_view name);
+
+    /// @return the Object's name, empty when it has none or handle names no live Object.
+    [[nodiscard]] std::string_view getObjectName(ObjectHandle handle) const;
+
+    /// @return the named Object's handle, or an invalid handle when no Object has that name.
+    [[nodiscard]] ObjectHandle findObject(std::string_view name) const;
+
+    /**
      * Broadcasts a tick event to everyone that subscribed 
      * @param deltaSeconds time since the last tick event, in seconds.
      */
@@ -76,6 +107,28 @@ public:
     [[nodiscard]] CameraComponent* getActiveCamera() const { return activeCamera_; }
     void setActiveCamera(CameraComponent* camera) { activeCamera_ = camera; }
 
+    /**
+     * Tries to create object of Type T and adds it to the scene.
+     * @tparam T Object class to create
+     * @tparam Args types of arguments object constructor takes
+     * @param args arguments object's constructor take
+     * @return ObjectHandle corresponding to the object
+     */
+    template <typename T, typename... Args>
+        requires std::derived_from<T, Object> &&
+                 std::constructible_from<T, Args...>
+    [[nodiscard]] T& CreateObjectInScene(Args&&... args) {
+        std::unique_ptr<T> object;
+        try {
+            object = std::make_unique<T>(std::forward<Args>(args)...);
+        }
+        catch (const std::bad_alloc&) {
+            logError(makeString("Failed to allocate ", typeid(T).name()));
+            throw;
+        }
+        T& obj = addObject<T>(std::move(object));
+        return obj;
+    }
 private:
     /// Objects hand their pending subscriptions over on joining.
     friend class Object;
@@ -107,6 +160,17 @@ private:
     /// Destroys the Objects removeObject() was given during a broadcast.
     void destroyPendingRemovals();
 
+    /// Removes the name of the Object in slot, if it has one.
+    void forgetName(ObjectSlotIndex slot);
+
+    /// @return name, or name with the first _N suffix no Object holds.
+    [[nodiscard]] std::string freeName(std::string_view name) const;
+
+    struct NameHash {
+        using is_transparent = void;
+        std::size_t operator()(std::string_view name) const { return std::hash<std::string_view>{}(name); }
+    };
+
     std::vector<ObjectSlot>      slots_;
     std::vector<ObjectSlotIndex> freeSlots_;
     /// Removed during a broadcast, destroyed once it returns.
@@ -114,6 +178,10 @@ private:
     std::size_t                  liveObjectCount_ = 0;
     /// Broadcasts in progress; tick() and input() can nest through a handler.
     uint32_t                     broadcastDepth_  = 0;
+
+    /// Names of the named Objects only.
+    std::unordered_map<ObjectSlotIndex, std::string> names_;
+    std::unordered_map<std::string, ObjectSlotIndex, NameHash, std::equal_to<>> slotsByName_;
 
     CameraComponent* activeCamera_ = nullptr;
 
