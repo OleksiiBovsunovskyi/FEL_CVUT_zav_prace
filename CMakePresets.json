@@ -1,0 +1,36 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "pinned-tools",
+      "hidden": true,
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/Toolchain/toolchain.cmake",
+      "environment": {
+        "PATH": "${sourceDir}/.tools/msys2/clang64/bin;${sourceDir}/.tools/cmake/bin;$penv{PATH}",
+        "VULKAN_SDK": null,
+        "PYTHONHOME": null,
+        "PYTHONPATH": null
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "inherits": "pinned-tools",
+      "binaryDir": "${sourceDir}/cmake-build-mingw",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "inherits": "pinned-tools",
+      "binaryDir": "${sourceDir}/cmake-build-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug", "targets": [ "app" ] },
+    { "name": "release", "configurePreset": "release", "targets": [ "app" ] }
+  ]
+}
