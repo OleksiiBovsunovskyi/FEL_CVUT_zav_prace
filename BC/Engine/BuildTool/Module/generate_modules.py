@@ -27,7 +27,6 @@ class Descriptor(TypedDict, total=False):
     depends: list[str]
     private_depends: list[str]
     object: bool
-    whole_archive: bool
     extra_module_interfaces: list[str]
     extra_translation_units: list[str]
     alias: str
@@ -202,8 +201,7 @@ def generate(root: Path, list_variable: str) -> str:
     for module_dir, (path, descriptor) in descriptors.items():
         lines += module_cmake(path, descriptor, sources[module_dir])
         lines.append("")
-        name = descriptor["name"]
-        targets.append(f"$<LINK_LIBRARY:WHOLE_ARCHIVE,{name}>" if descriptor.get("whole_archive") else name)
+        targets.append(descriptor["name"])
     lines.append(call("set", list_variable, targets))
     return "\n".join(lines) + "\n"
 
