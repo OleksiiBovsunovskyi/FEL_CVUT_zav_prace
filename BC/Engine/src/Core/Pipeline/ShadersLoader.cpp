@@ -1,5 +1,9 @@
 module;
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -25,6 +29,19 @@ struct ShaderLoader::Compiler {
 };
 
 namespace {
+
+fs::path slangLibraryDir() {
+    HMODULE module = nullptr;
+    const auto address = reinterpret_cast<LPCWSTR>(&slang_createGlobalSession);
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            address, &module))
+        return {};
+    std::wstring path(MAX_PATH, L'\0');
+    const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+    if (length == 0 || length == path.size()) return {};
+    path.resize(length);
+    return fs::path(path).parent_path();
+}
 
 /// @return the diagnostics text, or an empty string when there is none.
 std::string diagnosticText(slang::IBlob* diagnostics) {
@@ -57,6 +74,11 @@ bool ShaderLoader::init(vk::Device device, const fs::path& shaderRoot) {
     if (SLANG_FAILED(slang::createGlobalSession(compiler->global.writeRef()))) {
         logError("ShaderLoader: cannot create the Slang global session");
         return false;
+    }
+    const std::string slangDir = slangLibraryDir().string();
+    if (!slangDir.empty()) {
+        compiler->global->setDownstreamCompilerPath(SLANG_PASS_THROUGH_GLSLANG, slangDir.c_str());
+        compiler->global->setDownstreamCompilerPath(SLANG_PASS_THROUGH_SPIRV_OPT, slangDir.c_str());
     }
 
     std::vector<std::string> searchPaths{shaderRoot.string()};

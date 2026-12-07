@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Vulkan;
 using AppView;
 
 namespace AppHost;
@@ -21,5 +22,9 @@ internal static class Program
             {
                 //Render with Vulkan to match engine backend
                 RenderingMode = [Win32RenderingMode.Vulkan]
+            })
+            .With(new VulkanOptions
+            {
+                VulkanDeviceCreationOptions = new VulkanDeviceCreationOptions { PreferDiscreteGpu = true }
             });
 }
