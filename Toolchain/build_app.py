@@ -121,7 +121,7 @@ def cached_toolchain_file(build_dir: Path) -> Path | None:
 
 def configure_native(build_dir: Path, config: BuildConfig) -> None:
     """
-    Configures the build directory with Toolchain/toolchain.cmake when it has no CMake cache.
+    Configures the build directory with Toolchain/toolchain.cmake when it has no CMake cache or no build.ninja.
     Exits when the existing cache was configured with another toolchain,
     and when the directory has files but no CMake cache.
     """
@@ -130,8 +130,9 @@ def configure_native(build_dir: Path, config: BuildConfig) -> None:
             raise SystemExit(
                 f"{build_dir} was configured without {TOOLCHAIN_FILE}; delete it with clean_build.cmd --full"
             )
-        return
-    if build_dir.is_dir() and any(build_dir.iterdir()):
+        if (build_dir / "build.ninja").is_file():
+            return
+    elif build_dir.is_dir() and any(build_dir.iterdir()):
         raise SystemExit(
             f"{build_dir} has files but no {CMAKE_CACHE_NAME}; delete it with clean_build.cmd --full"
         )
