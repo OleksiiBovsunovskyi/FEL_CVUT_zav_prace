@@ -17,9 +17,6 @@ add_modules(APP_MODULES "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(app PRIVATE ${APP_MODULES})
 # Object files of an OBJECT module are linked only into targets naming it directly.
 target_link_libraries(app PRIVATE Editor)
-if (TARGET Tests)
-  target_link_libraries(app PRIVATE Tests)
-endif ()
 set_property(TARGET app PROPERTY CXX_STANDARD 23)
 set_property(TARGET app PROPERTY CXX_STANDARD_REQUIRED ON)
 

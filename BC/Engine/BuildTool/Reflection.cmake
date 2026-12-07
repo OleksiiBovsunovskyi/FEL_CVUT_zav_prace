@@ -10,20 +10,13 @@ find_program(CLANG_QUERY clang-query HINTS "${_REFLECTION_COMPILER_DIR}" REQUIRE
 get_filename_component(REFLECTION_TOOLS_DIR "${CMAKE_CURRENT_LIST_DIR}/../Tools" ABSOLUTE)
 set(REFLECTION_TOOLS_DIR "${REFLECTION_TOOLS_DIR}" CACHE INTERNAL "")
 
-# Module target names of a link list: $<LINK_LIBRARY:WHOLE_ARCHIVE,Tests> -> Tests
-function(_reflection_module_targets OUT)
-  list(TRANSFORM ARGN REPLACE "^\\$<LINK_LIBRARY:[^,]+,(.+)>$" "\\1")
-  set(${OUT} ${ARGN} PARENT_SCOPE)
-endfunction()
-
 # engine_reflection_sources(ROOTS <dir>... MODULES <target>...)
 # Adds the module interfaces under ROOTS to every registration engine_generate_reflection generates.
 # MODULES are the targets that build their BMIs; clang-query reads those BMIs.
 function(engine_reflection_sources)
   cmake_parse_arguments(PARSE_ARGV 0 ARG "" "" "ROOTS;MODULES")
-  _reflection_module_targets(TARGETS ${ARG_MODULES})
   set_property(GLOBAL APPEND PROPERTY ENGINE_REFLECTION_ROOTS ${ARG_ROOTS})
-  set_property(GLOBAL APPEND PROPERTY ENGINE_REFLECTION_MODULES ${TARGETS})
+  set_property(GLOBAL APPEND PROPERTY ENGINE_REFLECTION_MODULES ${ARG_MODULES})
 endfunction()
 
 # engine_generate_reflection(<target> [ROOTS <dir>...] [MODULES <target>...])
@@ -32,9 +25,8 @@ function(engine_generate_reflection TARGET)
   cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "ROOTS;MODULES")
   get_property(ROOTS GLOBAL PROPERTY ENGINE_REFLECTION_ROOTS)
   get_property(MODULES GLOBAL PROPERTY ENGINE_REFLECTION_MODULES)
-  _reflection_module_targets(TARGETS ${ARG_MODULES})
   list(APPEND ROOTS ${ARG_ROOTS})
-  list(APPEND MODULES ${TARGETS})
+  list(APPEND MODULES ${ARG_MODULES})
 
   set(ROOT_ARGS "")
   set(INTERFACES "")
