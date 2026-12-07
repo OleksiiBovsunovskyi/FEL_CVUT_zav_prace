@@ -26,8 +26,8 @@ if (Vulkan_FOUND)
   add_subdirectory(BC/Engine)
   add_subdirectory(BC/App)
 else ()
-  message(STATUS "Vulkan SDK not found - skipping the engine and app targets. "
-                 "Install https://vulkan.lunarg.com/ and reconfigure to enable it.")
+  message(STATUS "Vulkan headers not found - skipping the engine and app targets. "
+                 "Run Toolchain/install_build_tools.cmd and configure with -DCMAKE_TOOLCHAIN_FILE=Toolchain/toolchain.cmake to enable them.")
 endif ()
 
 # ---------------------------------------------------------------------------

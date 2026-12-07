@@ -1,26 +1,14 @@
-find_program(SLANG_COMPILER
-        NAMES slangc
-        HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin"
-)
-find_library(SLANG_LIBRARY
-        NAMES slang
-        HINTS "$ENV{VULKAN_SDK}/Lib" "$ENV{VULKAN_SDK}/lib"
-)
-if(NOT SLANG_COMPILER OR NOT SLANG_LIBRARY)
+# slang::slang (library and headers) and slang::slangc, from the slang release under .tools/slang.
+find_package(slang CONFIG QUIET GLOBAL)
+if(NOT slang_FOUND)
   message(FATAL_ERROR
-          "No slangc or slang.lib found. Install the Vulkan SDK "
-          "(https://vulkan.lunarg.com/) and make sure VULKAN_SDK is set.")
+          "No slang package found. Configure with -DCMAKE_TOOLCHAIN_FILE=Toolchain/toolchain.cmake "
+          "after running Toolchain/install_build_tools.cmd.")
 endif()
-message(STATUS "Shader compiler: ${SLANG_COMPILER}")
+message(STATUS "Slang: ${slang_DIR}")
 
-get_filename_component(SHADER_BUILD_DIR "${CMAKE_CURRENT_LIST_DIR}/../Tools/ShaderTypesGenerator" ABSOLUTE)
-set(SHADER_BUILD_DIR "${SHADER_BUILD_DIR}" CACHE INTERNAL "")
-set(SHADER_BUILD_PYTHON "${SHADER_BUILD_DIR}/.venv/Scripts/python.exe" CACHE INTERNAL "")
-if(NOT EXISTS "${SHADER_BUILD_PYTHON}")
-  message(FATAL_ERROR "No shader build venv. Create it with:\n"
-          "  uv venv --python 3.12 \"${SHADER_BUILD_DIR}/.venv\"\n"
-          "  uv pip install --python \"${SHADER_BUILD_PYTHON}\" -r \"${SHADER_BUILD_DIR}/requirements.txt\"")
-endif()
+get_filename_component(SHADER_TOOLS_DIR "${CMAKE_CURRENT_LIST_DIR}/../Tools" ABSOLUTE)
+set(SHADER_TOOLS_DIR "${SHADER_TOOLS_DIR}" CACHE INTERNAL "")
 
 function(engine_shader_root ROOT MODULES)
   add_modules(PRIVATE_MODULES "${ROOT}/Private")
@@ -36,10 +24,10 @@ function(engine_build_shaders TARGET)
     list(APPEND ROOT_ARGS --root "${ROOT}")
   endforeach()
   add_custom_target(${TARGET}-shaders
-          COMMAND "${SHADER_BUILD_PYTHON}" "${SHADER_BUILD_DIR}/../UpdateShaders.py"
+          COMMAND "${MODULE_PYTHON}" "${SHADER_TOOLS_DIR}/UpdateShaders.py"
                   ${ROOT_ARGS}
                   --runtime-dir "$<TARGET_FILE_DIR:${TARGET}>"
-                  --slangc "${SLANG_COMPILER}"
+                  --slangc "$<TARGET_FILE:slang::slangc>"
           COMMENT "Building shaders of ${TARGET}"
           VERBATIM
   )

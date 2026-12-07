@@ -4,19 +4,17 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import os
 from pathlib import Path
 import subprocess
 import sys
 from typing import Sequence
 
-from build import (
+from build_app import (
     BuildConfig,
-    CLANG64_BIN,
-    REPO_ROOT,
     apphost_exe_path,
     resolve_build_dir,
 )
+from toolchain import REPO_ROOT, toolchain_env
 
 
 @dataclass(frozen=True)
@@ -49,16 +47,6 @@ def parse_args(argv: Sequence[str]) -> RunOptions:
     )
 
 
-def env_with_clang64_path() -> dict[str, str]:
-    env: dict[str, str] = os.environ.copy()
-    clang64_str: str = str(CLANG64_BIN)
-    current_path: str = env.get("PATH", "")
-    path_entries: list[str] = current_path.split(os.pathsep) if current_path else []
-    if not any(entry.lower() == clang64_str.lower() for entry in path_entries):
-        env["PATH"] = f"{clang64_str}{os.pathsep}{current_path}" if current_path else clang64_str
-    return env
-
-
 def main(argv: Sequence[str]) -> int:
     options: RunOptions = parse_args(argv)
     exe_path: Path = apphost_exe_path(options.config)
@@ -66,10 +54,10 @@ def main(argv: Sequence[str]) -> int:
     native_dll: Path = data_root / "app.dll"
 
     if not exe_path.is_file():
-        print(f"AppHost executable not found: {exe_path} (run build.py first)", file=sys.stderr)
+        print(f"AppHost executable not found: {exe_path} (run build_app.cmd first)", file=sys.stderr)
         return 1
     if not native_dll.is_file():
-        print(f"Native DLL not found: {native_dll} (run build.py first)", file=sys.stderr)
+        print(f"Native DLL not found: {native_dll} (run build_app.cmd first)", file=sys.stderr)
         return 1
 
     log_path: Path = options.build_dir / "apphost.log"
@@ -77,7 +65,7 @@ def main(argv: Sequence[str]) -> int:
     process: subprocess.Popen[bytes] = subprocess.Popen(
         [str(exe_path), str(data_root)],
         cwd=REPO_ROOT,
-        env=env_with_clang64_path(),
+        env=toolchain_env(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )

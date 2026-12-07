@@ -8,8 +8,8 @@ module;
 #include <string>
 #include <vector>
 
-#include <slang/slang.h>
-#include <slang/slang-com-ptr.h>
+#include <slang.h>
+#include <slang-com-ptr.h>
 
 module ShadersLoader;
 

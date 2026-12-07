@@ -1,4 +1,4 @@
-"""Deletes build outputs and baked assets, so the next build.py run rebuilds and rebakes everything."""
+"""Deletes build outputs and baked assets, so the next build_app.py run rebuilds and rebakes everything."""
 
 from __future__ import annotations
 
@@ -7,21 +7,22 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import shutil
+import stat
 import sys
-from typing import Sequence
+from typing import Callable, Sequence
 
-from build import (
+from build_app import (
     APPHOST_PROJECT,
+    CMAKE_CACHE_NAME,
     BuildConfig,
-    REPO_ROOT,
     build_native,
     resolve_build_dir,
     run_step,
 )
+from toolchain import DOTNET_EXE, REPO_ROOT
 
 # Baked .pmma directories, relative to the build directory: bake output, and its copy next to app.dll.
 BAKED_ASSET_DIRS: tuple[Path, ...] = (Path("BC") / "App" / "Assets", Path("bin") / "Assets")
-CMAKE_CACHE_NAME: str = "CMakeCache.txt"
 
 
 @dataclass(frozen=True)
@@ -69,11 +70,22 @@ def parse_args(argv: Sequence[str]) -> CleanOptions:
     )
 
 
+def remove_read_only(function: Callable[[str], object], path: str, error: BaseException) -> None:
+    """
+    shutil.rmtree error handler: clears the read-only attribute and repeats the failed removal.
+    @note Git marks the object files of FetchContent clones read-only.
+    """
+    if not isinstance(error, PermissionError):
+        raise error
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
+
+
 def remove_directory(directory: Path) -> None:
     if not directory.exists():
         return
     print(f"==> Deleting {directory}", flush=True)
-    shutil.rmtree(directory)
+    shutil.rmtree(directory, onexc=remove_read_only)
 
 
 def delete_build_dir(build_dir: Path) -> None:
@@ -82,7 +94,7 @@ def delete_build_dir(build_dir: Path) -> None:
     remove_directory(build_dir)
 
 
-def clean_native(build_dir: Path) -> None:
+def clean_native(build_dir: Path, config: BuildConfig) -> None:
     """
     Runs the CMake clean target, deletes the baked assets and marks the CMake cache as changed.
     Bake rules are chosen when CMake configures; a newer CMake cache makes the next build reconfigure.
@@ -91,19 +103,16 @@ def clean_native(build_dir: Path) -> None:
     if not cache.exists():
         print(f"==> No CMake cache in {build_dir}, nothing to clean", flush=True)
         return
-    build_native(build_dir, "clean")
+    build_native(build_dir, config, "clean")
     for relative in BAKED_ASSET_DIRS:
         remove_directory(build_dir / relative)
     cache.touch()
 
 
 def clean_avalonia(config: BuildConfig) -> None:
-    env: dict[str, str] = os.environ.copy()
-    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
     run_step(
         f"Avalonia clean ({config})",
-        ["dotnet", "clean", str(APPHOST_PROJECT), "-c", config],
-        env=env,
+        [str(DOTNET_EXE), "clean", str(APPHOST_PROJECT), "-c", config],
     )
 
 
@@ -112,7 +121,7 @@ def main(argv: Sequence[str]) -> int:
     if options.full:
         delete_build_dir(options.build_dir)
     else:
-        clean_native(options.build_dir)
+        clean_native(options.build_dir, options.config)
     if options.clean_avalonia:
         clean_avalonia(options.config)
     return 0

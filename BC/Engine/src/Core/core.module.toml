@@ -6,4 +6,4 @@ depends = [
     "GPUOpen::VulkanMemoryAllocator",
     "VulkanMemoryAllocator-Hpp::VulkanMemoryAllocator-Hpp",
 ]
-private_depends = ["${SLANG_LIBRARY}"]
+private_depends = ["slang::slang"]

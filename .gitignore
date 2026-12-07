@@ -1,6 +1,8 @@
 # ---------------------------------------------------------------------------
 # Build directories
 # ---------------------------------------------------------------------------
+# Pinned build tools fetched by Toolchain/install_build_tools.cmd
+.tools/
 build/
 out/
 bin/

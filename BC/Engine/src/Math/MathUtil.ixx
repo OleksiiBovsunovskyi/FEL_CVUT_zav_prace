@@ -3,7 +3,6 @@ module;
 #include <cstdint>
 
 export module MathUtil;
-
 /**
  * Rounds a value up to the next multiple of a power-of-two alignment.
  * @param value value to round

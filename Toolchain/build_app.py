@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import os
 from pathlib import Path
 import subprocess
 import sys
 from typing import Literal, Sequence
 
+from toolchain import CMAKE_EXE, DOTNET_EXE, REPO_ROOT, TOOLCHAIN_FILE, toolchain_env
+
 type BuildConfig = Literal["Debug", "Release"]
 type TargetName = str
 
-REPO_ROOT: Path = Path(__file__).resolve().parent
-BUILD_CMD: Path = REPO_ROOT / "build.cmd"
 APPHOST_PROJECT: Path = REPO_ROOT / "BC" / "Avalonia" / "AppHost" / "AppHost.csproj"
 APPHOST_TFM: str = "net10.0"
-CLANG64_BIN: Path = Path(r"C:\msys64\clang64\bin")
+CMAKE_CACHE_NAME: str = "CMakeCache.txt"
 DEFAULT_DEBUG_BUILD_DIR: str = "cmake-build-mingw"
 DEFAULT_RELEASE_BUILD_DIR: str = "cmake-build-release"
 DEFAULT_NATIVE_TARGET: TargetName = "app"
@@ -66,7 +65,7 @@ def parse_args(argv: Sequence[str]) -> BuildOptions:
         "--target",
         type=str,
         default=DEFAULT_NATIVE_TARGET,
-        help=f"CMake target passed to build.cmd (default: {DEFAULT_NATIVE_TARGET}).",
+        help=f"CMake target to build (default: {DEFAULT_NATIVE_TARGET}).",
     )
     parser.add_argument(
         "--no-native",
@@ -94,44 +93,80 @@ def parse_args(argv: Sequence[str]) -> BuildOptions:
 def run_step(
     label: str,
     command: Sequence[str],
-    env: dict[str, str] | None = None,
 ) -> None:
+    """
+    Runs the command in the repository root with the pinned tools; exits with its code when it fails.
+    """
     print(f"==> {label}", flush=True)
     result: subprocess.CompletedProcess[bytes] = subprocess.run(
         command,
         cwd=REPO_ROOT,
-        env=env,
+        env=toolchain_env(),
         check=False,
     )
     if result.returncode != 0:
         raise SystemExit(result.returncode)
 
 
-def build_native(build_dir: Path, target: TargetName) -> None:
-    try:
-        build_dir_arg: str = str(build_dir.relative_to(REPO_ROOT))
-    except ValueError:
-        build_dir_arg = str(build_dir)
+def cached_toolchain_file(build_dir: Path) -> Path | None:
+    """
+    @return CMAKE_TOOLCHAIN_FILE of the build directory's CMake cache, None when it has none
+    """
+    prefix: str = "CMAKE_TOOLCHAIN_FILE:"
+    for line in (build_dir / CMAKE_CACHE_NAME).read_text(encoding="utf-8").splitlines():
+        if line.startswith(prefix):
+            return Path(line.partition("=")[2]).resolve()
+    return None
+
+
+def configure_native(build_dir: Path, config: BuildConfig) -> None:
+    """
+    Configures the build directory with Toolchain/toolchain.cmake when it has no CMake cache.
+    Exits when the existing cache was configured with another toolchain,
+    and when the directory has files but no CMake cache.
+    """
+    if (build_dir / CMAKE_CACHE_NAME).is_file():
+        if cached_toolchain_file(build_dir) != TOOLCHAIN_FILE:
+            raise SystemExit(
+                f"{build_dir} was configured without {TOOLCHAIN_FILE}; delete it with clean_build.cmd --full"
+            )
+        return
+    if build_dir.is_dir() and any(build_dir.iterdir()):
+        raise SystemExit(
+            f"{build_dir} has files but no {CMAKE_CACHE_NAME}; delete it with clean_build.cmd --full"
+        )
     run_step(
-        f"Native CMake build ({build_dir_arg}, target={target})",
-        ["cmd", "/c", str(BUILD_CMD), build_dir_arg, target],
+        f"Native CMake configure ({config})",
+        [
+            str(CMAKE_EXE), "-S", str(REPO_ROOT), "-B", str(build_dir), "-G", "Ninja",
+            f"-DCMAKE_BUILD_TYPE={config}",
+            f"-DCMAKE_TOOLCHAIN_FILE={TOOLCHAIN_FILE.as_posix()}",
+        ],
+    )
+
+
+def build_native(build_dir: Path, config: BuildConfig, target: TargetName) -> None:
+    """
+    Configures the build directory if needed, then builds the CMake target.
+    """
+    configure_native(build_dir, config)
+    run_step(
+        f"Native CMake build ({build_dir.name}, target={target})",
+        [str(CMAKE_EXE), "--build", str(build_dir), "--target", target],
     )
 
 
 def build_avalonia(config: BuildConfig) -> None:
-    env: dict[str, str] = os.environ.copy()
-    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
     run_step(
         f"Avalonia build ({config})",
-        ["dotnet", "build", str(APPHOST_PROJECT), "-c", config],
-        env=env,
+        [str(DOTNET_EXE), "build", str(APPHOST_PROJECT), "-c", config],
     )
 
 
 def main(argv: Sequence[str]) -> int:
     options: BuildOptions = parse_args(argv)
     if options.build_native:
-        build_native(options.build_dir, options.native_target)
+        build_native(options.build_dir, options.config, options.native_target)
     if options.build_avalonia:
         build_avalonia(options.config)
     return 0
