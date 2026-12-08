@@ -57,5 +57,8 @@ struct WordPair {
  * @note The word after the one holding the first bit must exist.
  */
 public Word readBits(Ptr<Word> words, uint firstWord, uint bitOffset, uint width) {
-    return WordPair::load(words, firstWord + bitOffset / WORD_BITS).field(bitOffset % WORD_BITS, width);
+    const Ptr<Word> p = words + firstWord + (bitOffset >> 5);
+    const uint shift = bitOffset & 31;
+    const Word bits = (p[0] >> shift) | ((p[1] << 1) << (31 - shift));
+    return bits & (0xFFFFFFFFu >> (32 - width));
 }

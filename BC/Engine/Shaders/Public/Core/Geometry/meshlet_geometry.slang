@@ -16,6 +16,12 @@ public struct UnpackedVertex {
     public float2 texCoord;
 };
 
+public struct VertexAttributes{
+    public float3 normal;
+    public float4 tangent;
+    public float2 texCoord;
+}
+
 /**
  * @param modelToWorld mesh space to world space transform
  * @return mesh space to world space transform of normals;
@@ -75,6 +81,50 @@ public struct TriangleId {
                  getMeshletVertex(mesh, meshlet, corners.y),
                  getMeshletVertex(mesh, meshlet, corners.z) };
     }
+
+
+    // -- Position and attribute split getters for vertex data.
+    // -- Vertices have their positions in compact bitarray, so better cache is expected there
+    public float3 getMeshletVertexPossition(Mesh mesh, Meshlet meshlet, uint i) {
+        float3 position = meshlet.unpackPosition(mesh.positions, mesh.grid, i);
+        return position;
+    }
+
+    public Array<float3, 3> getVerticesPossitions(Ptr<GPUDrawData> drawData)
+    {
+        const Mesh mesh = *getMeshHeader(drawData);
+        const Meshlet meshlet = mesh.meshlets[meshletIndex];
+        const uint3 corners = getMeshletTriangle(mesh, meshlet, triangleIndex);
+
+        return {
+            getMeshletVertexPossition(mesh, meshlet, corners.x),
+            getMeshletVertexPossition(mesh, meshlet, corners.y),
+            getMeshletVertexPossition(mesh, meshlet, corners.z),
+        };
+    }
+
+    public VertexAttributes getVertexAttributes(Mesh mesh, Meshlet meshlet, uint i)
+    {
+        const Vertex packed = mesh.vertices[meshlet.firstMeshletVertex + i];
+        VertexAttributes vertexAttributes;
+        vertexAttributes.normal   = packed.unpackNormal();
+        vertexAttributes.tangent  = packed.unpackTangent();
+        vertexAttributes.texCoord = packed.unpackTexCoord();
+        return vertexAttributes;
+    }
+    public Array<VertexAttributes, 3> getVerticesAttributes(Ptr<GPUDrawData> drawData)
+    {
+        const Mesh mesh = *getMeshHeader(drawData);
+        const Meshlet meshlet = mesh.meshlets[meshletIndex];
+        const uint3 corners = getMeshletTriangle(mesh, meshlet, triangleIndex);
+
+        return {
+                getVertexAttributes(mesh, meshlet, corners.x),
+                getVertexAttributes(mesh, meshlet, corners.y),
+                getVertexAttributes(mesh, meshlet, corners.z),
+            };
+    }
+
 
     /**
      * @param viewProj view-projection
@@ -174,10 +224,10 @@ public struct TriangleBarycentrics {
      * @param pixel pixel centre in pixels, as SV_Position.xy
      * @param screenSize render target size in pixels
      */
-    public static TriangleBarycentrics fromVertices(Array<UnpackedVertex, 3> vertices, float4x4 modelViewProj, float2 pixel, float2 screenSize) {
-        return TriangleBarycentrics(mul(modelViewProj, float4(vertices[0].position, 1.0)),
-                                    mul(modelViewProj, float4(vertices[1].position, 1.0)),
-                                    mul(modelViewProj, float4(vertices[2].position, 1.0)),
-                                    pixel, screenSize);
+    public static TriangleBarycentrics fromVertices(Array<float3, 3> verticesPos, float4x4 modelViewProj, float2 pixel, float2 screenSize) {
+        return TriangleBarycentrics(mul(modelViewProj, float4(verticesPos[0], 1.0)),
+            mul(modelViewProj, float4(verticesPos[1], 1.0)),
+            mul(modelViewProj, float4(verticesPos[2], 1.0)),
+            pixel, screenSize);
     }
 }

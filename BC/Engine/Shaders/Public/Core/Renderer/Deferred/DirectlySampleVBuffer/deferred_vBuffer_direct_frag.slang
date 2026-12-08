@@ -31,35 +31,41 @@ float4 fragMain(FullscreenVertex input) : SV_Target
     GPUDrawData drawData = pc.drawData[prim.drawIndex];
     Mesh mesh = drawData.mesh[0];
 
-    Array<UnpackedVertex, 3> triVerts = prim.getVertices(pc.drawData);
+
+    Array<float3, 3> triVertsPos = prim.getVerticesPossitions(pc.drawData);
     //Compute barycenters and derivatives with some magic
     TriangleBarycentrics bars =
-    TriangleBarycentrics.fromVertices(triVerts,
+        TriangleBarycentrics.fromVertices(triVertsPos,
                                       prim.getModelViewProjection(
                                                     pc.frame.camera.viewProj,
                                                     pc.drawData,
                                                     pc.instances),
                                        input.position.xy,float2(w,h));
+
+    float3 interpolated_vertex_mesh_pos =
+        bars.interpolate(triVertsPos[0].xyz,
+            triVertsPos[1].xyz,
+            triVertsPos[2].xyz);
+
     const float4x4 modelToWorld = pc.instances[drawData.instanceIndex].unpackTransform();
+
+    Array<VertexAttributes, 3> triVertsAttributes = prim.getVerticesAttributes(pc.drawData);
     //We need to interpolate vertex uvs also
-    InterpolatedFloat2 uv = bars.interpolateWithDerivatives(triVerts[0].texCoord, triVerts[1].texCoord, triVerts[2].texCoord);
+    InterpolatedFloat2 uv = bars.interpolateWithDerivatives(triVertsAttributes[0].texCoord, triVertsAttributes[1].texCoord, triVertsAttributes[2].texCoord);
     // And other vertex attributes, moved to world space
     float3 normal = normalize(mul(normalMatrix(modelToWorld),
-        bars.interpolate(triVerts[0].normal.xyz, triVerts[1].normal.xyz, triVerts[2].normal.xyz)));
+        bars.interpolate(triVertsAttributes[0].normal.xyz, triVertsAttributes[1].normal.xyz, triVertsAttributes[2].normal.xyz)));
     float3 tangent_xyz = mul(float3x3(modelToWorld),
-        bars.interpolate(triVerts[0].tangent.xyz, triVerts[1].tangent.xyz, triVerts[2].tangent.xyz));
+        bars.interpolate(triVertsAttributes[0].tangent.xyz, triVertsAttributes[1].tangent.xyz, triVertsAttributes[2].tangent.xyz));
         //w should be the same for each vert
-    float4 tangent = float4(tangent_xyz, triVerts[0].tangent.w);
+    float4 tangent = float4(tangent_xyz, triVertsAttributes[0].tangent.w);
 
     //Now we can sample textures with interpolated uvs
     float4 albedo_tex = sampleAlbedo(pc.materials[mesh.material.value], uv);
     float3 normal_tex = sampleNormal(pc.materials[mesh.material.value], uv, normal, tangent);
     // Phong function samples ORM itself.
     // Phong also needs view direction to the surface.
-    float3 interpolated_vertex_mesh_pos =
-        bars.interpolate(triVerts[0].position.xyz,
-                         triVerts[1].position.xyz,
-                         triVerts[2].position.xyz);
+
 
     float4 interpolated_vertex_world_pos = mul(modelToWorld, float4(interpolated_vertex_mesh_pos, 1));
 
