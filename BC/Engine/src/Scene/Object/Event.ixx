@@ -31,6 +31,8 @@ export enum class Key {
     MouseX,
     /// Cursor delta along Y, in pixels, positive downwards.
     MouseY,
+    /// Vertical wheel delta, in notches, positive away from the user.
+    MouseWheelAxis,
 };
 
 /**

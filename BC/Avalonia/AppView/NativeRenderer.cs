@@ -149,6 +149,12 @@ internal sealed class NativeRenderer : IDisposable
         if (bridge != IntPtr.Zero) MouseMove(bridge, dx, dy);
     }
 
+    public void MouseWheel(float notches)
+    {
+        IntPtr bridge = _bridge;
+        if (bridge != IntPtr.Zero) MouseWheel(bridge, notches);
+    }
+
     public void EditorRequestSnapshot()
     {
         IntPtr editor = _editor;
@@ -298,6 +304,9 @@ internal sealed class NativeRenderer : IDisposable
 
     [DllImport(Library, EntryPoint = "engine_mouse_move", CallingConvention = CallingConvention.Cdecl)]
     private static extern void MouseMove(IntPtr bridge, float dx, float dy);
+
+    [DllImport(Library, EntryPoint = "engine_mouse_wheel", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void MouseWheel(IntPtr bridge, float notches);
 
     [DllImport(Library, EntryPoint = "editor_request_snapshot", CallingConvention = CallingConvention.Cdecl)]
     private static extern void EditorRequestSnapshot(IntPtr editor);

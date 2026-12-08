@@ -94,6 +94,7 @@ void VulkanApp::run() {
         bridge_->takeInput(keys, mouse);
         for (const KeyReport& key : keys) input_.pushKey(key.ascii, key.down);
         if (mouse.dx != 0.0f || mouse.dy != 0.0f) input_.pushMouseMove(mouse.dx, mouse.dy);
+        input_.pushMouseWheel(mouse.wheel);
         keys.clear();
         if (beforeFrame_) {
             notifyAppStateUpdate("Running before-frame handler...");

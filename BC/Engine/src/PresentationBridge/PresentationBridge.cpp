@@ -28,6 +28,11 @@ void PresentationBridge::pushMouseMove(float dx, float dy) {
     pendingMouse_.dy += dy;
 }
 
+void PresentationBridge::pushMouseWheel(float notches) {
+    std::lock_guard lock(inputMutex_);
+    pendingMouse_.wheel += notches;
+}
+
 void PresentationBridge::takeInput(std::vector<KeyReport>& keys, MouseDelta& mouse) {
     std::lock_guard lock(inputMutex_);
     keys.swap(pendingKeys_);
@@ -164,6 +169,10 @@ ENGINE_API void engine_key(PresentationBridge* bridge, uint8_t ascii, int down) 
 
 ENGINE_API void engine_mouse_move(PresentationBridge* bridge, float dx, float dy) {
     if (bridge) bridge->pushMouseMove(dx, dy);
+}
+
+ENGINE_API void engine_mouse_wheel(PresentationBridge* bridge, float notches) {
+    if (bridge) bridge->pushMouseWheel(notches);
 }
 
 ENGINE_API const char* engine_last_error() {

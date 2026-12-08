@@ -141,7 +141,7 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                 Player& player = app.getScene().CreateObjectInScene<Player>();
                 player.getMovement().setSpeed(1);
 
-                const std::filesystem::path monkeyPath = root / "Assets" / "FatMonkey.pmma";
+                const std::filesystem::path monkeyPath = root / "Assets" / "HairyBall.pmma";
                 std::shared_ptr<MultiMesh> monkeyMesh = app.getLoader().loadModel(monkeyPath);
                 if (!monkeyMesh) {
                     raw->bridge.notifyError("failed to load " + monkeyPath.string());

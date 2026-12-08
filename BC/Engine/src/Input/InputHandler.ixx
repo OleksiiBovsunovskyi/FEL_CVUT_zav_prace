@@ -23,6 +23,11 @@ public:
         if (dy != 0.0f) pending_.push_back({Key::MouseY, dy});
     }
 
+    /// @param notches vertical wheel movement since the previous call, positive away from the user.
+    void pushMouseWheel(float notches) {
+        if (notches != 0.0f) pending_.push_back({Key::MouseWheelAxis, notches});
+    }
+
     /// Everything that arrived since the last clearPending(), in arrival order.
     [[nodiscard]] const std::vector<InputEventData>& pending() const { return pending_; }
 

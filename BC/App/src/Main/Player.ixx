@@ -19,14 +19,14 @@ public:
     explicit Player(float metresPerSecond = 1.0f, float radiansPerPixel = 0.0011f)
         : camera_(addComponent(CameraComponent{})),
           movement_(addComponent(WASDComponent{metresPerSecond})),
-          look_(addComponent(MouseXYComponent{radiansPerPixel})) {}
+          look_(addComponent(MouseInputComponent{radiansPerPixel})) {}
 
     [[nodiscard]] CameraComponent&  getCamera()   { return camera_; }
     [[nodiscard]] WASDComponent&    getMovement() { return movement_; }
-    [[nodiscard]] MouseXYComponent& getLook()     { return look_; }
+    [[nodiscard]] MouseInputComponent& getLook()     { return look_; }
 
 private:
     CameraComponent&  camera_;
     WASDComponent&    movement_;
-    MouseXYComponent& look_;
+    MouseInputComponent& look_;
 };

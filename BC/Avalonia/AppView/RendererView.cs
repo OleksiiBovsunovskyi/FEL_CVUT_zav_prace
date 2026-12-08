@@ -512,6 +512,14 @@ public sealed class RendererView : Control
         SetCursorPos(_captureCenter.X, _captureCenter.Y);
     }
 
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (e.Delta.Y == 0) return;
+        _renderer?.MouseWheel((float)e.Delta.Y);
+        e.Handled = true;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private readonly struct Win32Rect(int left, int top, int right, int bottom)
     {

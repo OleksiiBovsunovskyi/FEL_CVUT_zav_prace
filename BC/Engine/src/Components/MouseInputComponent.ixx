@@ -9,17 +9,20 @@ export module MouseXYComponent;
 
 export import VkScene;
 
+import Logger;
+import WASDComponent;
+
 /**
  * Turns the owner Object from cursor deltas.
  */
-export class MouseXYComponent : public Component {
+export class MouseInputComponent : public Component {
 public:
     /// Beyond this the forward axis crosses world up and yaw flips.
     static constexpr float PITCH_LIMIT =
         std::numbers::pi_v<float> * 0.5f - 0.001f;
 
     /// @param radiansPerPixel turn applied per pixel of cursor movement.
-    explicit MouseXYComponent(float radiansPerPixel = 0.0011f)
+    explicit MouseInputComponent(float radiansPerPixel = 0.0011f)
         : radiansPerPixel_(radiansPerPixel) {}
 
     void setSensitivity(float radiansPerPixel) { radiansPerPixel_ = radiansPerPixel; }
@@ -32,6 +35,15 @@ public:
         switch (event.key) {
             case Key::MouseX: pendingX_ += event.value; break;
             case Key::MouseY: pendingY_ += event.value; break;
+            case Key::MouseWheelAxis: {
+                auto *movement_component = getOwner().getComponent<WASDComponent>();
+                if (!movement_component) {
+                    logWarning("Failed to obtain movement component");
+                    break;
+                }
+                movement_component->setSpeed(movement_component->getSpeed() + event.value);
+                break;
+            }
             default: break;
         }
     }

@@ -38,6 +38,7 @@ export struct KeyReport {
 export struct MouseDelta {
     float dx = 0.0f;
     float dy = 0.0f;
+    float wheel = 0.0f;
 };
 
 export struct AcquiredSlot {
@@ -86,6 +87,7 @@ public:
 
     void pushKey(unsigned char ascii, bool down);
     void pushMouseMove(float dx, float dy);
+    void pushMouseWheel(float notches);
     void takeInput(std::vector<KeyReport>& keys, MouseDelta& mouse);
 
     void requestResize(vk::Extent2D extent);
