@@ -65,22 +65,25 @@ void PresentationBridge::resetSlots(uint32_t count) {
         std::lock_guard lock(slotMutex_);
         slotFree_.assign(count, true);
         slotPresented_.assign(count, false);
-        nextSlot_ = 0;
+        nextSlot_        = 0;
+        targetsRejected_ = false;
     }
     slotCv_.notify_all();
 }
 
-std::optional<AcquiredSlot> PresentationBridge::acquireSlot() {
+SlotAcquisition PresentationBridge::acquireSlot() {
     std::unique_lock lock(slotMutex_);
     slotCv_.wait(lock, [this] {
-        return stopRequested_ || (!slotFree_.empty() && slotFree_[nextSlot_]);
+        return stopRequested_ || targetsRejected_ || (!slotFree_.empty() && slotFree_[nextSlot_]);
     });
-    if (stopRequested_) return std::nullopt;
+    if (stopRequested_) return {SlotAcquisitionStatus::Stopped, {}};
+    if (targetsRejected_) return {SlotAcquisitionStatus::TargetsRejected, {}};
 
     const uint32_t slot = nextSlot_;
     slotFree_[slot]     = false;
     nextSlot_           = (nextSlot_ + 1) % static_cast<uint32_t>(slotFree_.size());
-    return AcquiredSlot{.index = slot, .hasBeenPresented = slotPresented_[slot]};
+    return {SlotAcquisitionStatus::Acquired,
+            AcquiredSlot{.index = slot, .hasBeenPresented = slotPresented_[slot]}};
 }
 
 void PresentationBridge::presentSlot(uint32_t slotIndex) {
@@ -100,6 +103,20 @@ void PresentationBridge::releaseSlot(uint32_t slotIndex) {
         if (slotIndex < slotFree_.size()) slotFree_[slotIndex] = true;
     }
     slotCv_.notify_one();
+}
+
+void PresentationBridge::rejectSlot(uint32_t slotIndex) {
+    {
+        std::lock_guard lock(slotMutex_);
+        if (slotIndex >= slotFree_.size()) return;
+        targetsRejected_ = true;
+    }
+    slotCv_.notify_all();
+}
+
+bool PresentationBridge::targetsRejected() const {
+    std::lock_guard lock(slotMutex_);
+    return targetsRejected_;
 }
 
 void PresentationBridge::notifyTargetsCreated(const EngineTargetSet& targets) const {
@@ -130,6 +147,10 @@ const char* PresentationBridge::lastError() {
 //Engine API for the presentation layer
 ENGINE_API void engine_release_slot(PresentationBridge* bridge, uint32_t slotIndex) {
     if (bridge) bridge->releaseSlot(slotIndex);
+}
+
+ENGINE_API void engine_reject_slot(PresentationBridge* bridge, uint32_t slotIndex) {
+    if (bridge) bridge->rejectSlot(slotIndex);
 }
 
 ENGINE_API void engine_resize(PresentationBridge* bridge, uint32_t width, uint32_t height) {

@@ -18,6 +18,7 @@ namespace AppView;
 public sealed class RendererView : Control
 {
     private const int VkImageLayoutShaderReadOnlyOptimal = 5;
+    private const int ImportPollMilliseconds = 50;
 
     private sealed class ImportedSlot
     {
@@ -25,6 +26,9 @@ public sealed class RendererView : Control
         public required ICompositionImportedGpuSemaphore RenderDone { get; init; }
         public required ICompositionImportedGpuSemaphore AvaloniaDone { get; init; }
         public Task? PendingUpdate { get; set; }
+
+        public Task ImportCompleted => Task.WhenAll(
+            Image.ImportCompleted, RenderDone.ImportCompleted, AvaloniaDone.ImportCompleted);
 
         public Task DisposeAsync() => Task.WhenAll(
             Image.DisposeAsync().AsTask(),
@@ -205,16 +209,38 @@ public sealed class RendererView : Control
         }
     }
 
+    /**
+     * Imports the slots and blocks the native thread until every import has completed.
+     * @note The engine closes the handles once this returns.
+     */
     private void OnTargetsCreated(ExternalSlotHandles[] handles, int width, int height)
     {
         if (_detaching) return;
-        Dispatcher.UIThread.Invoke(() => ImportSlotsOnUiThread(handles, width, height));
+        ImportedSlot[] imported = Dispatcher.UIThread.Invoke(() => ImportSlotsOnUiThread(handles, width, height));
+        WaitForImports(imported);
     }
 
-    private void ImportSlotsOnUiThread(ExternalSlotHandles[] handles, int width, int height)
+    /**
+     * Blocks until every object of the slots is imported, the import failed, or the view detaches.
+     */
+    private void WaitForImports(ImportedSlot[] slots)
+    {
+        Task imports = Task.WhenAll(slots.Select(slot => slot.ImportCompleted));
+        try
+        {
+            while (!imports.Wait(ImportPollMilliseconds))
+                if (_detaching) return;
+        }
+        catch (AggregateException ex)
+        {
+            Console.Error.WriteLine($"RendererView: slot import failed: {ex.InnerException}");
+        }
+    }
+
+    private ImportedSlot[] ImportSlotsOnUiThread(ExternalSlotHandles[] handles, int width, int height)
     {
         ICompositionGpuInterop? interop = _interop;
-        if (interop is null || _detaching) return;
+        if (interop is null || _detaching) return [];
 
         var imported = new ImportedSlot[handles.Length];
         for (int i = 0; i < handles.Length; i++)
@@ -252,6 +278,7 @@ public sealed class RendererView : Control
 
         lock (_slotsLock)
             _slots = imported;
+        return imported;
     }
 
     private void OnTargetsDestroyed()
@@ -305,7 +332,7 @@ public sealed class RendererView : Control
 
         if (_detaching || slot is null)
         {
-            _renderer?.ReleaseSlot(slotIndex);
+            _renderer?.RejectSlot(slotIndex);
             return;
         }
 
@@ -320,6 +347,7 @@ public sealed class RendererView : Control
 
     /**
      * Hands the slot's image to the compositor and releases the slot once the compositor signalled AvaloniaDone.
+     * A slot whose update faulted is rejected: its RenderDone and AvaloniaDone were not consumed.
      * @note A slot of a destroyed target set is neither presented nor released; the engine reset its slots on recreation.
      */
     private void PresentSlotOnUiThread(uint slotIndex, ImportedSlot slot)
@@ -330,7 +358,7 @@ public sealed class RendererView : Control
         CompositionDrawingSurface? surface = _surface;
         if (_detaching || surface is null)
         {
-            _renderer?.ReleaseSlot(slotIndex);
+            _renderer?.RejectSlot(slotIndex);
             return;
         }
 
@@ -343,7 +371,11 @@ public sealed class RendererView : Control
             {
                 if (t.IsFaulted)
                     Console.Error.WriteLine($"UpdateWithSemaphoresAsync faulted: {t.Exception}");
-                if (IsCurrentSlot(slotIndex, slot))
+                if (!IsCurrentSlot(slotIndex, slot))
+                    return;
+                if (t.IsFaulted)
+                    _renderer?.RejectSlot(slotIndex);
+                else
                     _renderer?.ReleaseSlot(slotIndex);
             },
             CancellationToken.None,

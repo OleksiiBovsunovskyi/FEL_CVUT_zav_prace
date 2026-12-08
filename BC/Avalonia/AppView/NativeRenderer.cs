@@ -124,6 +124,13 @@ internal sealed class NativeRenderer : IDisposable
         if (bridge != IntPtr.Zero) ReleaseSlot(bridge, slotIndex);
     }
 
+    /// <summary>Reports a presented slot whose semaphores were not consumed; the engine recreates its targets.</summary>
+    public void RejectSlot(uint slotIndex)
+    {
+        IntPtr bridge = _bridge;
+        if (bridge != IntPtr.Zero) RejectSlot(bridge, slotIndex);
+    }
+
     public void Resize(uint width, uint height)
     {
         IntPtr bridge = _bridge;
@@ -279,6 +286,9 @@ internal sealed class NativeRenderer : IDisposable
 
     [DllImport(Library, EntryPoint = "engine_release_slot", CallingConvention = CallingConvention.Cdecl)]
     private static extern void ReleaseSlot(IntPtr bridge, uint slotIndex);
+
+    [DllImport(Library, EntryPoint = "engine_reject_slot", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void RejectSlot(IntPtr bridge, uint slotIndex);
 
     [DllImport(Library, EntryPoint = "engine_resize", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Resize(IntPtr bridge, uint width, uint height);

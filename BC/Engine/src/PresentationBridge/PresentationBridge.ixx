@@ -45,6 +45,20 @@ export struct AcquiredSlot {
     bool     hasBeenPresented;
 };
 
+export enum class SlotAcquisitionStatus {
+    Acquired,
+    /// requestStop() was called.
+    Stopped,
+    /// The host rejected a slot of the current set; the set has to be recreated.
+    TargetsRejected,
+};
+
+export struct SlotAcquisition {
+    SlotAcquisitionStatus status;
+    /// Valid only when status is Acquired.
+    AcquiredSlot slot;
+};
+
 /**
  * Thread-safe bridge between an external UI host and the engine's render thread.
  * Owns the queued key events, accumulated mouse delta, pending resize, and slot availability.
@@ -56,6 +70,7 @@ public:
      * An empty handler drops its notifications.
      */
     struct Handlers {
+        /// Returns once the host has finished importing every handle; the handles are closed afterwards.
         std::function<void(const EngineTargetSet& targets)> onTargetsCreated;
         std::function<void()> onTargetsDestroyed;
         /// Empty: a presented slot is released at once.
@@ -79,10 +94,29 @@ public:
     void requestStop();
     [[nodiscard]] bool stopRequested() const;
 
+    /**
+     * Starts a new slot set
+     * @param count slots in the new set.
+     */
     void resetSlots(uint32_t count);
-    [[nodiscard]] std::optional<AcquiredSlot> acquireSlot();
+    /**
+     * Blocks until a slot is free, a slot is rejected, or a stop is requested.
+     * @return the next free slot, marked in use, when status is Acquired.
+     */
+    [[nodiscard]] SlotAcquisition acquireSlot();
     void presentSlot(uint32_t slotIndex);
+    /**
+     * The host finished with a presented slot and signalled its avaloniaDone semaphore.
+     * @param slotIndex slot of the current set.
+     */
     void releaseSlot(uint32_t slotIndex);
+    /**
+     * The host could not consume a presented slot; its semaphores are in an unknown state.
+     * @param slotIndex slot of the current set.
+     */
+    void rejectSlot(uint32_t slotIndex);
+    /// True after rejectSlot() until resetSlots().
+    [[nodiscard]] bool targetsRejected() const;
 
     void notifyTargetsCreated(const EngineTargetSet& targets) const;
     void notifyTargetsDestroyed() const;
@@ -105,6 +139,7 @@ private:
     std::condition_variable slotCv_;
     std::vector<bool>       slotFree_;
     std::vector<bool>       slotPresented_;
-    uint32_t                nextSlot_      = 0;
-    bool                    stopRequested_ = false;
+    uint32_t                nextSlot_        = 0;
+    bool                    stopRequested_   = false;
+    bool                    targetsRejected_ = false;
 };

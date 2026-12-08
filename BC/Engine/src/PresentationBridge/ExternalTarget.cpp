@@ -250,10 +250,13 @@ PresentTarget::Acquisition ExternalTarget::acquire(vk::Semaphore imageAvailable)
     if (slots_.empty())
         throw std::logic_error("ExternalTarget::acquire: no images exist");
 
-    const std::optional<AcquiredSlot> acquired = bridge_->acquireSlot();
-    if (!acquired) return {vk::Result::eNotReady, nullptr};
+    const SlotAcquisition acquisition = bridge_->acquireSlot();
+    if (acquisition.status == SlotAcquisitionStatus::Stopped) return {vk::Result::eNotReady, nullptr};
+    if (acquisition.status == SlotAcquisitionStatus::TargetsRejected)
+        return {vk::Result::eErrorOutOfDateKHR, nullptr};
+    const AcquiredSlot& acquired = acquisition.slot;
 
-    Slot& slot = slots_[acquired->index];
+    Slot& slot = slots_[acquired.index];
 
     vk::SemaphoreSubmitInfo wait{};
     wait.semaphore = slot.avaloniaDone;
@@ -264,7 +267,7 @@ PresentTarget::Acquisition ExternalTarget::acquire(vk::Semaphore imageAvailable)
     signal.stageMask = vk::PipelineStageFlagBits2::eAllCommands;
 
     vk::SubmitInfo2 submit{};
-    if (acquired->hasBeenPresented) {
+    if (acquired.hasBeenPresented) {
         submit.waitSemaphoreInfoCount = 1;
         submit.pWaitSemaphoreInfos    = &wait;
     }
@@ -308,5 +311,5 @@ vk::Result ExternalTarget::present(Frame& frame) {
 
     const std::optional<vk::Extent2D> requested = bridge_->requestedExtent();
     const bool resized = requested && (requested->width != extent_.width || requested->height != extent_.height);
-    return resized ? vk::Result::eSuboptimalKHR : vk::Result::eSuccess;
+    return resized || bridge_->targetsRejected() ? vk::Result::eSuboptimalKHR : vk::Result::eSuccess;
 }
