@@ -92,16 +92,28 @@ bool ShaderLoader::init(vk::Device device, const fs::path& shaderRoot) {
     std::vector<const char*> searchPathPtrs;
     for (const std::string& p : searchPaths) searchPathPtrs.push_back(p.c_str());
 
+    std::vector<slang::CompilerOptionEntry> options;
+
     slang::CompilerOptionEntry emitSpirvDirectly{};
-    emitSpirvDirectly.name         = slang::CompilerOptionName::EmitSpirvDirectly;
-    emitSpirvDirectly.value.kind   = slang::CompilerOptionValueKind::Int;
-    emitSpirvDirectly.value.intValue0 = 1;
+    emitSpirvDirectly.name              = slang::CompilerOptionName::EmitSpirvDirectly;
+    emitSpirvDirectly.value.kind        = slang::CompilerOptionValueKind::Int;
+    emitSpirvDirectly.value.intValue0   = 1;
+    options.push_back(emitSpirvDirectly);
+
+    //Debug information for profiler
+#ifndef NDEBUG
+    slang::CompilerOptionEntry includeDebugInfo{};
+    includeDebugInfo.name               = slang::CompilerOptionName::DebugInformation;
+    includeDebugInfo.value.kind         = slang::CompilerOptionValueKind::Int;
+    includeDebugInfo.value.intValue0    = SLANG_DEBUG_INFO_LEVEL_MAXIMAL;
+    options.push_back(includeDebugInfo);
+#endif
 
     slang::TargetDesc target{};
     target.format                   = SLANG_SPIRV;
     target.profile                  = compiler->global->findProfile("spirv_1_6");
-    target.compilerOptionEntries    = &emitSpirvDirectly;
-    target.compilerOptionEntryCount = 1;
+    target.compilerOptionEntries    = options.data();
+    target.compilerOptionEntryCount = static_cast<uint32_t>(options.size());
 
     slang::SessionDesc sessionDesc{};
     sessionDesc.targets         = &target;
