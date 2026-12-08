@@ -3,6 +3,9 @@ import visibility_buffer_vertex;
 import GPUDraw;
 import meshlet_geometry;
 import common_frag;
+import debug_flags;
+import draw_meshlets;
+import SphereVisibilityTest;
 
 [[vk_push_constant]] GPUDeferredDrawPush pc;
 [[vk_binding(0, 0)]] Sampler2D<uint2> textures[];
@@ -37,11 +40,14 @@ float4 fragMain(FullscreenVertex input) : SV_Target
                                                     pc.drawData,
                                                     pc.instances),
                                        input.position.xy,float2(w,h));
+    const float4x4 modelToWorld = pc.instances[drawData.instanceIndex].unpackTransform();
     //We need to interpolate vertex uvs also
     InterpolatedFloat2 uv = bars.interpolateWithDerivatives(triVerts[0].texCoord, triVerts[1].texCoord, triVerts[2].texCoord);
-    // And other vertext attributes
-    float3 normal = bars.interpolate(triVerts[0].normal.xyz, triVerts[1].normal.xyz, triVerts[2].normal.xyz);
-    float3 tangent_xyz = bars.interpolate(triVerts[0].tangent.xyz, triVerts[1].tangent.xyz, triVerts[2].tangent.xyz);
+    // And other vertex attributes, moved to world space
+    float3 normal = normalize(mul(normalMatrix(modelToWorld),
+        bars.interpolate(triVerts[0].normal.xyz, triVerts[1].normal.xyz, triVerts[2].normal.xyz)));
+    float3 tangent_xyz = mul(float3x3(modelToWorld),
+        bars.interpolate(triVerts[0].tangent.xyz, triVerts[1].tangent.xyz, triVerts[2].tangent.xyz));
         //w should be the same for each vert
     float4 tangent = float4(tangent_xyz, triVerts[0].tangent.w);
 
@@ -55,14 +61,26 @@ float4 fragMain(FullscreenVertex input) : SV_Target
                          triVerts[1].position.xyz,
                          triVerts[2].position.xyz);
 
-    float4 interpolated_vertex_world_pos = mul(
-        pc.instances[drawData.instanceIndex].unpackTransform(),
-        float4(interpolated_vertex_mesh_pos, 1));
+    float4 interpolated_vertex_world_pos = mul(modelToWorld, float4(interpolated_vertex_mesh_pos, 1));
+
+    const Meshlet meshlet = mesh.meshlets[prim.meshletIndex];
+    const uint3 positionBits = meshlet.positionBits();
+    DebugFlagsSurface debugSurface;
+    debugSurface.worldPosition = interpolated_vertex_world_pos.xyz;
+    debugSurface.vertexNormal  = normal;
+    debugSurface.shadingNormal = normal_tex;
+    debugSurface.meshletId     = meshletDebugId(prim.meshletIndex, drawData.instanceIndex);
+    debugSurface.meshletSphere = worldSphere(modelToWorld, meshlet.unpackBoundingSphere(mesh.grid));
+    debugSurface.positionBits  = positionBits.x + positionBits.y + positionBits.z;
+    float4 debugColor;
+    if (debugFlagsColor(pc.frame, debugSurface, debugColor))
+        return debugColor;
+
     float3 view_direction = (normalize( pc.frame.camera.position.xyz - interpolated_vertex_world_pos.xyz ));
 
 
     float3 color = shadeBlinnPhong(pc.materials[mesh.material.value], uv,
     albedo_tex.xyz, normal_tex, view_direction);
-    //we takle alpha from the albedo alpha
+    //we take alpha from the albedo alpha
     return float4(color, albedo_tex.w);
 }

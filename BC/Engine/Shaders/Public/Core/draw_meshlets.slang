@@ -1,5 +1,14 @@
 module draw_meshlets;
 
+/**
+ * @param meshletIndex meshlet within the draw's mesh
+ * @param instanceIndex instance the meshlet is drawn for
+ * @return id meshletColor() colours;
+ */
+public uint meshletDebugId(uint meshletIndex, uint instanceIndex) {
+    return meshletIndex ^ (instanceIndex * 0x9E3779B9u);
+}
+
 /// Flat debug colour for a meshlet.
 ///
 /// @param id value carried by MeshVertex::meshletId.

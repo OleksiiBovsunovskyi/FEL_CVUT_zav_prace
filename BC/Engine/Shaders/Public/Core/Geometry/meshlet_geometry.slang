@@ -17,6 +17,17 @@ public struct UnpackedVertex {
 };
 
 /**
+ * @param modelToWorld mesh space to world space transform
+ * @return mesh space to world space transform of normals;
+ */
+public float3x3 normalMatrix(float4x4 modelToWorld) {
+    const float3x3 model = float3x3(modelToWorld);
+    return float3x3(cross(model[1], model[2]),
+                    cross(model[2], model[0]),
+                    cross(model[0], model[1]));
+}
+
+/**
  * @param i vertex within the meshlet, 0..meshlet.vertexCount-1
  * @return vertex i of the meshlet.
  */

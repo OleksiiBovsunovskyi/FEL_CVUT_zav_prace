@@ -4,6 +4,7 @@ import SphereVisibilityTest;
 import GPURendererConstants;
 import common_mesh;
 import meshlet_geometry;
+import draw_meshlets;
 
 [[vk_push_constant]] ConstantBuffer<GPUForwardMeshDrawPush> pc;
 [[vk_binding(0, 0)]] Sampler2D textures[];
@@ -38,26 +39,22 @@ void meshMain(
     if (!visible) return;
     const float4x4 mvp = mul(pc.frame->camera.viewProj, modelToWorld);
     const float3x3 model = float3x3(modelToWorld);
-    // Inverse transponse 
-    const float3x3 normalMatrix = float3x3(cross(model[1], model[2]),
-                                           cross(model[2], model[0]),
-                                           cross(model[0], model[1]));
-    
+    const float3x3 normalToWorld = normalMatrix(modelToWorld);
+    const uint3 positionBits = meshlet.positionBits();
+
     for (uint i = laneId; i < meshlet.vertexCount; i += MESH_GROUP_SIZE) {
         const UnpackedVertex vertex = getMeshletVertex(mesh, meshlet, i);
         verts[i].position      = mul(mvp, float4(vertex.position, 1.0));
         verts[i].worldPosition = mul(modelToWorld, float4(vertex.position, 1.0)).xyz;
-        verts[i].normal        = normalize(mul(normalMatrix, vertex.normal));
+        verts[i].normal        = normalize(mul(normalToWorld, vertex.normal));
         // w is handedness and survives the transform unchanged.
         verts[i].tangent       = float4(mul(model, vertex.tangent.xyz),
                                         vertex.tangent.w);
         verts[i].texCoord      = vertex.texCoord;
         verts[i].materialIndex = mesh.material.value;
-        verts[i].meshletId     = groupId ^ (draw.instanceIndex * 0x9E3779B9u);
+        verts[i].meshletId     = meshletDebugId(groupId, draw.instanceIndex);
         verts[i].meshletSphere = meshletSphere;
-        //DEBUG: VertSize
-        const uint3 bits = meshlet.positionBits();
-        verts[i].positionBits  = bits.x + bits.y + bits.z;
+        verts[i].positionBits  = positionBits.x + positionBits.y + positionBits.z;
     }
 
     for (uint i = laneId; i < meshlet.triangleCount; i += MESH_GROUP_SIZE)
