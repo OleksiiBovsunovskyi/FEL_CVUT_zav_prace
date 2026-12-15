@@ -24,6 +24,7 @@ import Player;
 import MonkeyCarrousel;
 import RendererController;
 import FatMonkey;
+import AssetScatter;
 
 /// Host callbacks of PresentationBridge::Handlers, as C function pointers.
 struct EngineHostCallbacks {
@@ -120,35 +121,33 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                     hasUuid ? std::span<const uint8_t>{deviceUuid} : std::span<const uint8_t>{};
                 app.init(raw->bridge, initialExtent, root, uuid);
                 timer.lap("VulkanApp::init");
-                app.notifyAppStateUpdate("Loading scene...");
-                const std::filesystem::path modelPath = root / "Assets" / "BistroInterior.pmma";
-                std::shared_ptr<MultiMesh> model = app.getLoader().loadModel(modelPath);
-                if (!model) {
-                    raw->bridge.notifyError("failed to load " + modelPath.string());
-                    return;
-                }
-                timer.lap("loading BistroInterior.pmma");
+               // app.notifyAppStateUpdate("Loading scene...");
+               // const std::filesystem::path modelPath = root / "Assets" / "caldera_capital.pmma";
+               //std::shared_ptr<MultiMesh> model = app.getLoader().loadModel(modelPath);
+               //if (!model) {
+               //    raw->bridge.notifyError("failed to load " + modelPath.string());
+               //    return;
+               //}
                 app.notifyAppStateUpdate("Creating objects");
                 //Setup callback applying properties changed in the avalonia
                 app.setBeforeFrameHandler([raw](Scene& scene) { raw->editor.applyPending(scene); });
 
                 RendererController& rendererController =
                     app.getScene().CreateObjectInScene<RendererController>(app.getRenderer());
-
-                auto& sceneObject = app.getScene().CreateObjectInScene<Object>();
-                sceneObject.addComponent(RenderComponent(model));
-
+//
+                //auto& sceneObject = app.getScene().CreateObjectInScene<Object>();
+                //sceneObject.addComponent(RenderComponent(model));
+//
                 Player& player = app.getScene().CreateObjectInScene<Player>();
                 player.getMovement().setSpeed(1);
 
-                const std::filesystem::path monkeyPath = root / "Assets" / "HairyBall.pmma";
-                std::shared_ptr<MultiMesh> monkeyMesh = app.getLoader().loadModel(monkeyPath);
-                if (!monkeyMesh) {
-                    raw->bridge.notifyError("failed to load " + monkeyPath.string());
-                    return;
-                }
-                auto& monkey = app.getScene().CreateObjectInScene<FatMonkey>(monkeyMesh);
+
                 timer.lap("creating objects and loading FatMonkey.pmma");
+
+                AssetScatter& lowPolyAssets = app.getScene().CreateObjectInScene<AssetScatter>(
+                    app.getLoader(), root / "Assets", "LowPolyCoder_");
+                lowPolyAssets.spawnAssets();
+                timer.lap("loading LowPolyCoder assets");
 
                 app.notifyAppStateUpdate("Running");
                 app.run();

@@ -1,18 +1,17 @@
 module;
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <random>
 #include <utility>
 #include <vector>
 #include <glm/glm.hpp>
-#include <glm/gtc/constants.hpp>
 
 export module MonkeyCarrousel;
 export import VkScene;
 import FatMonkey;
 import MultiMesh;
+import MathUtil;
 
 export class MonkeyCarrousel : public Object {
 public:
@@ -73,16 +72,13 @@ private:
 
     void placeMonkeys() {
         const glm::vec3 centre = getTransform().position;
-        const float goldenAngle = glm::pi<float>() * (3.0f - std::sqrt(5.0f));
 
         for (std::size_t i = 0; i < monkeys_.size(); ++i) {
             Object* monkey = getScene()->getObject(monkeys_[i]);
             if (!monkey) continue;
-            const float index  = static_cast<float>(i);
-            const float a      = angle_ + goldenAngle * index;
-            const float radius = spacing_ * std::sqrt(index);
+            const glm::vec2 offset = goldenSpiralPoint(i, spacing_, angle_);
             Transform transform = monkey->getTransform();
-            transform.position  = centre + radius * glm::vec3{std::cos(a), 0.0f, std::sin(a)};
+            transform.position  = centre + glm::vec3{offset.x, 0.0f, offset.y};
             monkey->setTransform(transform);
         }
     }
