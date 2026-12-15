@@ -6,9 +6,21 @@ import Meshlet;
 import AtomicAdd;
 import SphereVisibilityTest;
 import HiZOCTest;
+import GPURendererConstants;
 
 /// Threads per mesh-shader workgroup; one workgroup draws one meshlet.
 public static const uint MESH_GROUP_SIZE = 64;
+
+/**
+ * Visible meshlets of the task workgroup.
+ * Mesh workgroup i of the task workgroup draws meshletIndices[i].
+ */
+public struct MeshletTaskPayload {
+    /// SV_DrawIndex of the task workgroup; index into drawData.
+    public uint drawId;
+    /// Meshlet within the draw's mesh.
+    public uint meshletIndices[TASK_GROUP_SIZE];
+};
 
 /**
  * Tests a meshlet against the frustum and, when frame->useHiZOC is set, the depth pyramid.
@@ -38,4 +50,19 @@ public void incrementMetricCounters(GPUFrameData* frame, Meshlet meshlet, bool v
     } else {
         atomicAdd(&counters->meshletsCulled, 1);
     }
+}
+
+/**
+ * Adds the meshlets frame->drawCounters.
+ * @param frame frame the meshlets are drawn in
+ * @param meshletsDrawn meshlets that passed isMeshletVisible()
+ * @param meshletsCulled meshlets that failed isMeshletVisible()
+ * @param trianglesDrawn triangles of the meshlets that passed
+ * @note Called by one lane per workgroup.
+ */
+public void addMetricCounters(GPUFrameData* frame, uint meshletsDrawn, uint meshletsCulled, uint trianglesDrawn) {
+    GPUDrawCounters* counters = frame->drawCounters;
+    atomicAdd(&counters->meshletsDrawn, meshletsDrawn);
+    atomicAdd(&counters->meshletsCulled, meshletsCulled);
+    atomicAdd(&counters->trianglesDrawn, trianglesDrawn);
 }

@@ -14,10 +14,23 @@ import ShadersLoader;
 import VkUtil;
 import VK_Buffers;
 
+/// Shader sources of the DrawPass, relative to the shader root.
+export struct DrawPassShaders {
+    // Empty for the task shader
+    std::filesystem::path mesh;
+    std::filesystem::path fragment;
+    /// Task shader of the pipeline; empty for a pass without it.
+    std::filesystem::path task;
+    /// Mesh shader the task shader launches.
+    std::filesystem::path meshFromTask;
+};
+
 /**
- * Owns one mesh-shader graphics pipeline whose arguments are a Push record
+ * Owns the mesh-shader graphics pipelines whose arguments are a Push record.
+ * Mesh pipeline: DrawPassShaders::mesh and DrawPassShaders::fragment.
+ * Task pipeline: DrawPassShaders::task, DrawPassShaders::meshFromTask and DrawPassShaders::fragment, when task is set.
  * Issues the indirect draw whose commands build_draw_commands.comp produced.
- * Push is visible to the mesh and fragment stages.
+ * Push is visible to the task, mesh and fragment shaders.
  */
 export template <typename Push>
 class DrawPass {
@@ -38,8 +51,7 @@ public:
      * @param textureLayout layout of set 0, or null for a pipeline with no sets.
      */
     [[nodiscard]] bool init(vk::Device device, ShaderLoader& shaderLoader,
-                            const std::filesystem::path& meshShaderPath,
-                            const std::filesystem::path& fragmentShaderPath,
+                            const DrawPassShaders& shaders,
                             vk::Format colorFormat, vk::Format depthFormat,
                             PFN_vkCmdDrawMeshTasksIndirectCountEXT drawIndirectCount,
                             vk::DescriptorSetLayout textureLayout, bool disableDepthTest = false, bool disableDepthWrite = false);
@@ -50,12 +62,13 @@ public:
      * @param count the draw count it wrote; both offsets must be 4-byte aligned.
      * @param maxDrawCount upper bound the count is clamped against - the object
      *        count the command buffer was sized for.
+     * @param useTaskShader binds the task pipeline; false binds the mesh pipeline.
      * @note Must be inside a render pass whose attachment formats match those given to init().
      */
     void record(vk::CommandBuffer commandBuffer, vk::Extent2D extent,
                 const Push& push,
                 const BufferRegion& commands, const BufferRegion& count,
-                uint32_t maxDrawCount, vk::DescriptorSet textureSet) const;
+                uint32_t maxDrawCount, vk::DescriptorSet textureSet, bool useTaskShader) const;
 
     /**
      * Record version for the single direct draw command
@@ -66,11 +79,25 @@ public:
 
 private:
     static constexpr vk::ShaderStageFlags PUSH_STAGES =
-        vk::ShaderStageFlagBits::eMeshEXT | vk::ShaderStageFlagBits::eFragment;
+        vk::ShaderStageFlagBits::eTaskEXT | vk::ShaderStageFlagBits::eMeshEXT |
+        vk::ShaderStageFlagBits::eFragment;
+
+    /**
+     * Loads the shaders and creates one pipeline with pipelineLayout_.
+     * @param taskShaderPath empty for a pipeline with no task shader
+     * @return nullptr on failure, after logging.
+     */
+    [[nodiscard]] vk::Pipeline createPipeline(ShaderLoader& shaderLoader,
+                                              const std::filesystem::path& taskShaderPath,
+                                              const std::filesystem::path& meshShaderPath,
+                                              const std::filesystem::path& fragmentShaderPath,
+                                              vk::Format colorFormat, vk::Format depthFormat,
+                                              bool disableDepthTest, bool disableDepthWrite) const;
 
     vk::Device         device_         = nullptr;
     vk::PipelineLayout pipelineLayout_ = nullptr;
     vk::Pipeline       pipeline_       = nullptr;
+    vk::Pipeline       taskPipeline_   = nullptr;
 
     PFN_vkCmdDrawMeshTasksIndirectCountEXT drawIndirectCount_ = nullptr;
 };
@@ -79,8 +106,7 @@ private:
 
 template <typename Push>
 bool DrawPass<Push>::init(vk::Device device, ShaderLoader& shaderLoader,
-                          const std::filesystem::path& meshShaderPath,
-                          const std::filesystem::path& fragmentShaderPath,
+                          const DrawPassShaders& shaders,
                           vk::Format colorFormat, vk::Format depthFormat,
                           PFN_vkCmdDrawMeshTasksIndirectCountEXT drawIndirectCount,
                           vk::DescriptorSetLayout textureLayout, bool disableDepthTest, bool disableDepthWrite) {
@@ -114,23 +140,47 @@ bool DrawPass<Push>::init(vk::Device device, ShaderLoader& shaderLoader,
         return false;
     }
 
-    vk::ShaderModule meshShader = shaderLoader.load(meshShaderPath);
-    vk::ShaderModule fragShader = shaderLoader.load(fragmentShaderPath);
-    if (meshShader && fragShader) {
-        pipeline_ = createMeshPipeline(device_, pipelineLayout_, meshShader, fragShader,
-                                       colorFormat, depthFormat, disableDepthTest, disableDepthWrite);
-    } else {
-        logError("DrawPass: failed to load " + meshShaderPath.string() + " / " +
-                 fragmentShaderPath.string());
-    }
-    shaderLoader.destroy(meshShader);
-    shaderLoader.destroy(fragShader);
-
+    pipeline_ = createPipeline(shaderLoader, {}, shaders.mesh, shaders.fragment,
+                               colorFormat, depthFormat, disableDepthTest, disableDepthWrite);
     if (!pipeline_) {
         destroy();
         return false;
     }
+    if (!shaders.task.empty()) {
+        taskPipeline_ = createPipeline(shaderLoader, shaders.task, shaders.meshFromTask, shaders.fragment,
+                                       colorFormat, depthFormat, disableDepthTest, disableDepthWrite);
+        if (!taskPipeline_) {
+            destroy();
+            return false;
+        }
+    }
     return true;
+}
+
+template <typename Push>
+vk::Pipeline DrawPass<Push>::createPipeline(ShaderLoader& shaderLoader,
+                                            const std::filesystem::path& taskShaderPath,
+                                            const std::filesystem::path& meshShaderPath,
+                                            const std::filesystem::path& fragmentShaderPath,
+                                            vk::Format colorFormat, vk::Format depthFormat,
+                                            bool disableDepthTest, bool disableDepthWrite) const {
+    const bool hasTask = !taskShaderPath.empty();
+    vk::ShaderModule taskShader = hasTask ? shaderLoader.load(taskShaderPath) : vk::ShaderModule{};
+    vk::ShaderModule meshShader = shaderLoader.load(meshShaderPath);
+    vk::ShaderModule fragShader = shaderLoader.load(fragmentShaderPath);
+
+    vk::Pipeline pipeline = nullptr;
+    if (meshShader && fragShader && (taskShader || !hasTask)) {
+        pipeline = createMeshPipeline(device_, pipelineLayout_, taskShader, meshShader, fragShader,
+                                      colorFormat, depthFormat, disableDepthTest, disableDepthWrite);
+    } else {
+        logError("DrawPass: failed to load " + taskShaderPath.string() + " / " +
+                 meshShaderPath.string() + " / " + fragmentShaderPath.string());
+    }
+    shaderLoader.destroy(taskShader);
+    shaderLoader.destroy(meshShader);
+    shaderLoader.destroy(fragShader);
+    return pipeline;
 }
 template <typename Push>
 void DrawPass<Push>::record(vk::CommandBuffer commandBuffer, vk::Extent2D extent,
@@ -154,12 +204,14 @@ template <typename Push>
 void DrawPass<Push>::record(vk::CommandBuffer commandBuffer, vk::Extent2D extent,
                             const Push& push,
                             const BufferRegion& commands, const BufferRegion& count,
-                            uint32_t maxDrawCount, vk::DescriptorSet textureSet) const {
-    if (!pipeline_ || !commands || !count || maxDrawCount == 0) return;
+                            uint32_t maxDrawCount, vk::DescriptorSet textureSet,
+                            bool useTaskShader) const {
+    const vk::Pipeline pipeline = useTaskShader ? taskPipeline_ : pipeline_;
+    if (!pipeline || !commands || !count || maxDrawCount == 0) return;
 
     const auto [viewport, scissor] = viewportAndScissor(extent);
 
-    commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline_);
+    commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
     if (textureSet)
         commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics,
                                          pipelineLayout_, 0, 1, &textureSet, 0, nullptr);
@@ -177,9 +229,11 @@ template <typename Push>
 void DrawPass<Push>::destroy() {
     if (!device_) return;
 
+    device_.destroyPipeline(taskPipeline_);
     device_.destroyPipeline(pipeline_);
     device_.destroyPipelineLayout(pipelineLayout_);
 
+    taskPipeline_      = nullptr;
     pipeline_          = nullptr;
     pipelineLayout_    = nullptr;
     device_            = nullptr;

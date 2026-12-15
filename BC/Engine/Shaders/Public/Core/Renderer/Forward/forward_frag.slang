@@ -25,10 +25,10 @@ float4 fragMain(MeshVertex input) : SV_Target {
     debugSurface.meshletSphere = input.meshletSphere;
     debugSurface.positionBits  = input.positionBits;
     float4 debugColor;
-    if (debugFlagsColor(pc.frame, debugSurface, debugColor))
+    if (debugFlagsColor(pc.draw.frame, debugSurface, debugColor))
         return debugColor;
 
-    const float3 view  = normalize(pc.frame->camera.position.xyz - input.worldPosition);
+    const float3 view  = normalize(pc.draw.frame->camera.position.xyz - input.worldPosition);
     const float3 color = shadeBlinnPhong(material, uv, albedo.rgb, normal, view);
     return float4(color, albedo.a);
 }

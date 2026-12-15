@@ -1,5 +1,6 @@
 module;
 
+#include <cstddef>
 #include <cstdint>
 
 export module GPUPushConstants;
@@ -41,20 +42,29 @@ export struct ScatterInstancesPush {
 static_assert(sizeof(ScatterInstancesPush) == 24);
 
 /**
- * Arguments to forward_mesh.slang.
- * Geometry is reached through the mesh header a GPUDrawData points at.
+ * Arguments every indirect meshlet draw takes;
  */
-export struct GPUForwardMeshDrawPush {
+export struct GPUMeshDrawPushHeader {
     GpuPtr<GPUFrameData> frame;
-    GpuPtr<GPUDrawData> drawData;
-    GpuPtr<Instance>   instances;
-    GpuPtr<GPUMaterial> materials;
+    GpuPtr<GPUDrawData>  drawData;
+    GpuPtr<Instance>     instances;
     /// Sampled slot of the full depth pyramid chain.
     uint32_t depthPyramidSlot = INVALID_TEXTURE_INDEX;
     uint32_t _padding = 0;
 };
 
+static_assert(sizeof(GPUMeshDrawPushHeader) == 32);
+
+/**
+* Argumenst for forward draw pass
+ */
+export struct GPUForwardMeshDrawPush {
+    GPUMeshDrawPushHeader draw;
+    GpuPtr<GPUMaterial>   materials;
+};
+
 static_assert(sizeof(GPUForwardMeshDrawPush) == 40);
+static_assert(offsetof(GPUForwardMeshDrawPush, draw) == 0);
 
 
 export struct GPUDepthPyramidPush {

@@ -28,21 +28,17 @@ public:
     /**
      * Creates the mesh-draw pipeline.
      * @param ctx Vulkan context supplying device and indirect-draw function.
-     * @param shaderLoader loads the mesh and fragment shader modules.
-     * @param meshShaderPath mesh shader SPIR-V file.
-     * @param fragmentShaderPath fragment shader SPIR-V file.
-     * @param visibilityMeshShaderPath mesh shader SPIR-V file for the visibility pass.
-     * @param visibilityFragmentShaderPath fragment shader SPIR-V file for the visibility pass.
+     * @param shaderLoader loads the task, mesh and fragment shader modules.
+     * @param drawShaders shader sources of the deferred draw pass;
+     * @param visibilityShaders shader sources of the visibility pass.
      * @param colorFormat swapchain format.
      * @param extent rendering size in texels.
      * @param textureLayout TextureManager's bindless set layout, bound as set 0.
      * @return false on pipeline creation failure.
      */
     [[nodiscard]] bool init(VulkanContext& ctx, ShaderLoader& shaderLoader,
-                            const std::filesystem::path& meshShaderPath,
-                            const std::filesystem::path& fragmentShaderPath,
-                            const std::filesystem::path& visibilityMeshShaderPath,
-                            const std::filesystem::path& visibilityFragmentShaderPath,
+                            const DrawPassShaders& drawShaders,
+                            const DrawPassShaders& visibilityShaders,
                             vk::Format colorFormat, vk::Extent2D extent,
                             vk::DescriptorSetLayout textureLayout);
 

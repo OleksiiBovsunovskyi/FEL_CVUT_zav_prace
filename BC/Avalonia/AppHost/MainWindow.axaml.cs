@@ -47,7 +47,7 @@ public partial class MainWindow : Window
         _csv?.Dispose();
         _stats?.Dispose();
         _stats = new StatsVM(editor);
-        _csv = new CsvView(_stats, new DebugFlagsModel(editor), CsvView.LaunchFilePath);
+        _csv = new CsvView(_stats, editor, CsvView.LaunchFilePath);
         StatsGraph.DataContext = _stats;
         StatsTable.DataContext = _stats;
     }

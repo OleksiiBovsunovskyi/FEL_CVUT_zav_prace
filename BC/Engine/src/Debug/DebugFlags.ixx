@@ -1,11 +1,13 @@
 ﻿module;
 
+#include "ReflectionMacros.h"
+
 export module DebugFlags;
 
-export struct DebugFlags
+export struct CLASS() DebugFlags
 {
-    bool showMeshlets       = false;
-    bool showMeshletSpheres = false;
-    bool drawNormals        = false;
-    bool showVertexPositionSize = false;
+    PROPERTY() bool showMeshlets           = false;
+    PROPERTY() bool showMeshletSpheres     = false;
+    PROPERTY() bool drawNormals            = false;
+    PROPERTY() bool showVertexPositionSize = false;
 };

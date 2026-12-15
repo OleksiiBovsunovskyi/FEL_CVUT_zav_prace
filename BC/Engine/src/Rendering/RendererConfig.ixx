@@ -68,6 +68,7 @@ export constexpr ResourceAccess VISIBILITY_ATTACHMENT_WRITE{
 /// Depth pyramid sampled for occlusion culling.
 export constexpr ResourceAccess DEPTH_PYRAMID_SAMPLED_READ{
     .stageMask  = vk::PipelineStageFlagBits2::eComputeShader |
+                  vk::PipelineStageFlagBits2::eTaskShaderEXT |
                   vk::PipelineStageFlagBits2::eMeshShaderEXT |
                   vk::PipelineStageFlagBits2::eFragmentShader,
     .accessMask = vk::AccessFlagBits2::eShaderSampledRead,

@@ -21,30 +21,26 @@ void meshMain( uint  groupId : SV_GroupID,
                   out primitives VisTriangle        prims[MAX_TRIANGLES]) {
 
     // Slot handed out by the atomic in build_draw_commands.slang.
-    const GPUDrawData draw   = pc.drawData[drawId];
+    const GPUDrawData draw   = pc.draw.drawData[drawId];
 
-    const float4x4 model = pc.instances[draw.instanceIndex].unpackTransform();
+    const float4x4 model = pc.draw.instances[draw.instanceIndex].unpackTransform();
     // Every section of the mesh is reached through its header.
     const Mesh mesh = draw.mesh[0];
 
     const Meshlet meshlet = mesh.meshlets[groupId];
 
     const float4 meshletSphere = worldSphere(model, meshlet.unpackBoundingSphere(mesh.grid));
-    const bool visible = isMeshletVisible(pc.frame, textures[pc.depthPyramidSlot], meshletSphere);
+    const bool visible = isMeshletVisible(pc.draw.frame, textures[pc.draw.depthPyramidSlot], meshletSphere);
 
     SetMeshOutputCounts(visible ? meshlet.vertexCount  : 0,
                         visible ? meshlet.triangleCount : 0);
 
-    if (laneId == 0) incrementMetricCounters(pc.frame, meshlet, visible);
+    if (laneId == 0) incrementMetricCounters(pc.draw.frame, meshlet, visible);
     if (!visible) return;
-    const float4x4 mvp = mul(pc.frame->camera.viewProj, model);
+    const float4x4 mvp = mul(pc.draw.frame->camera.viewProj, model);
 
-    for (uint i = laneId; i < meshlet.vertexCount; i += MESH_GROUP_SIZE) {
-        verts[i].position     = mul(mvp, float4(meshlet.unpackPosition(mesh.positions, mesh.grid, i), 1.0));
-        verts[i].drawIndex    = drawId;
-        verts[i].meshletIndex = groupId;
-    }
-
+    for (uint i = laneId; i < meshlet.vertexCount; i += MESH_GROUP_SIZE)
+        verts[i] = visibilityVertex(mesh, meshlet, mvp, drawId, groupId, i);
     for (uint i = laneId; i < meshlet.triangleCount; i += MESH_GROUP_SIZE) {
         tris[i] = getMeshletTriangle(mesh, meshlet, i);
         prims[i].triangleIndex = i;

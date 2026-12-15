@@ -15,11 +15,10 @@ import Logger;
 import TextureManager;
 
 bool ForwardRenderer::init(VulkanContext& ctx, ShaderLoader& shaderLoader,
-                           const std::filesystem::path& meshShaderPath,
-                           const std::filesystem::path& fragmentShaderPath,
+                           const DrawPassShaders& shaders,
                            vk::Format colorFormat, vk::Extent2D,
                            vk::DescriptorSetLayout textureLayout) {
-    if (!meshDraw_.init(ctx.device(), shaderLoader, meshShaderPath, fragmentShaderPath,
+    if (!meshDraw_.init(ctx.device(), shaderLoader, shaders,
                         colorFormat, DEPTH_FORMAT, ctx.cmdDrawMeshTasksIndirectCount(),
                         textureLayout)) {
         logError("ForwardRenderer::init: failed to initialize mesh draw");
@@ -52,15 +51,16 @@ void ForwardRenderer::render(const RenderInputs& inputs,
     cmd.beginRendering(rendering);
     if (preparedMeshDraw) {
         GPUForwardMeshDrawPush push{};
-        push.frame = inputs.frameData;
-        push.drawData = preparedMeshDraw.drawData;
-        push.instances = preparedMeshDraw.instances;
+        push.draw.frame = inputs.frameData;
+        push.draw.drawData = preparedMeshDraw.drawData;
+        push.draw.instances = preparedMeshDraw.instances;
+        push.draw.depthPyramidSlot = inputs.depthPyramidSlot.value;
         push.materials = inputs.materials;
-        push.depthPyramidSlot = inputs.depthPyramidSlot.value;
         meshDraw_.record(cmd, recording.extent(), push,
                          preparedMeshDraw.indirectCommands,
                          preparedMeshDraw.indirectCount,
-                         preparedMeshDraw.instanceCount, inputs.textureSet);
+                         preparedMeshDraw.instanceCount, inputs.textureSet,
+                         inputs.useTaskShaderCulling);
         inputs.timings.mark(cmd, &FrameMetrics::meshDraw);
     }
     if (inputs.drawCallback) {

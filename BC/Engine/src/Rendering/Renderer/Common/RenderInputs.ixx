@@ -31,4 +31,5 @@ export struct RenderInputs {
     GpuPassTimings& timings;
     /// Sampled slot of the full depth pyramid chain.
     TextureSlot depthPyramidSlot;
+    bool useTaskShaderCulling = false;
 };

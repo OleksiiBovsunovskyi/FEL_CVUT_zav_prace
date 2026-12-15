@@ -11,6 +11,24 @@ public struct VisVertex {
     public nointerpolation uint meshletIndex : MESHLETINDEX;
 };
 
+/**
+ * @param mesh mesh the meshlet belongs to
+ * @param meshlet meshlet holding the vertex
+ * @param modelViewProj mesh space to clip space transform
+ * @param drawIndex index into drawData
+ * @param meshletIndex meshlet within the draw's mesh
+ * @param i vertex within the meshlet, 0..meshlet.vertexCount-1
+ * @return vertex i of the meshlet, as the visibility-buffer mesh shader writes it.
+ */
+public VisVertex visibilityVertex(Mesh mesh, Meshlet meshlet, float4x4 modelViewProj,
+                                  uint drawIndex, uint meshletIndex, uint i) {
+    VisVertex vertex;
+    vertex.position     = mul(modelViewProj, float4(meshlet.unpackPosition(mesh.positions, mesh.grid, i), 1.0));
+    vertex.drawIndex    = drawIndex;
+    vertex.meshletIndex = meshletIndex;
+    return vertex;
+}
+
 /// Per-primitive output of the visibility-buffer mesh shader.
 public struct VisTriangle {
     /// Triangle within the meshlet, 0..MAX_TRIANGLES-1.

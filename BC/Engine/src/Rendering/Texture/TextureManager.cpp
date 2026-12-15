@@ -97,6 +97,7 @@ bool TextureManager::init(VulkanContext& ctx, Releaser& releaser) {
     bindings[SAMPLED_BINDING].descriptorType  = vk::DescriptorType::eCombinedImageSampler;
     bindings[SAMPLED_BINDING].descriptorCount = imageCapacity_;
     bindings[SAMPLED_BINDING].stageFlags      = vk::ShaderStageFlagBits::eFragment |
+                                                vk::ShaderStageFlagBits::eTaskEXT |
                                                 vk::ShaderStageFlagBits::eMeshEXT |
                                                 vk::ShaderStageFlagBits::eCompute;
     bindings[STORAGE_BINDING].binding         = STORAGE_BINDING;

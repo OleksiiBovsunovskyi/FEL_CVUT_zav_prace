@@ -2,6 +2,7 @@ module;
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 module Pipeline;
 
@@ -44,18 +45,19 @@ vk::Pipeline createComputePipeline(vk::Device device, vk::PipelineLayout layout,
 }
 
 vk::Pipeline createMeshPipeline(vk::Device device, vk::PipelineLayout layout,
+                                vk::ShaderModule taskShader,
                                 vk::ShaderModule meshShader,
                                 vk::ShaderModule fragmentShader,
                                 vk::Format colorFormat, vk::Format depthFormat, bool disableDepthTest, bool disableDepthWrite) {
     if (!device || !layout || !meshShader || !fragmentShader) {
-        logError("createMeshPipeline: device, layout and both shaders are required");
+        logError("createMeshPipeline: device, layout, mesh and fragment shaders are required");
         return nullptr;
     }
 
-    const vk::PipelineShaderStageCreateInfo stages[]{
-        shaderStage(vk::ShaderStageFlagBits::eMeshEXT, meshShader),
-        shaderStage(vk::ShaderStageFlagBits::eFragment, fragmentShader),
-    };
+    std::vector<vk::PipelineShaderStageCreateInfo> stages;
+    if (taskShader) stages.push_back(shaderStage(vk::ShaderStageFlagBits::eTaskEXT, taskShader));
+    stages.push_back(shaderStage(vk::ShaderStageFlagBits::eMeshEXT, meshShader));
+    stages.push_back(shaderStage(vk::ShaderStageFlagBits::eFragment, fragmentShader));
 
     /* A mesh pipeline has no vertex input or input assembly state at all. */
     vk::PipelineViewportStateCreateInfo viewport{};
@@ -103,8 +105,8 @@ vk::Pipeline createMeshPipeline(vk::Device device, vk::PipelineLayout layout,
 
     vk::GraphicsPipelineCreateInfo pipelineInfo{};
     pipelineInfo.pNext               = &rendering;
-    pipelineInfo.stageCount          = 2;
-    pipelineInfo.pStages             = stages;
+    pipelineInfo.stageCount          = static_cast<uint32_t>(stages.size());
+    pipelineInfo.pStages             = stages.data();
     pipelineInfo.pViewportState      = &viewport;
     pipelineInfo.pRasterizationState = &raster;
     pipelineInfo.pMultisampleState   = &multisample;

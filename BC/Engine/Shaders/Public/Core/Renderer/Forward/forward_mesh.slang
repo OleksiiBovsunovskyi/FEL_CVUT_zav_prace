@@ -3,8 +3,7 @@ import mesh_vertex;
 import SphereVisibilityTest;
 import GPURendererConstants;
 import common_mesh;
-import meshlet_geometry;
-import draw_meshlets;
+import forward_meshlet;
 
 [[vk_push_constant]] ConstantBuffer<GPUForwardMeshDrawPush> pc;
 [[vk_binding(0, 0)]] Sampler2D textures[];
@@ -21,42 +20,27 @@ void meshMain(
     out indices  uint3      tris[MAX_TRIANGLES])
 {
     // Slot handed out by the atomic in build_draw_commands.slang.
-    const GPUDrawData draw   = pc.drawData[drawId];
+    const GPUDrawData draw   = pc.draw.drawData[drawId];
 
-    const float4x4 modelToWorld = pc.instances[draw.instanceIndex].unpackTransform();
+    const float4x4 modelToWorld = pc.draw.instances[draw.instanceIndex].unpackTransform();
     // Every section of the mesh is reached through its header.
     const Mesh mesh = draw.mesh[0];
 
     const Meshlet meshlet = mesh.meshlets[groupId];
 
     const float4 meshletSphere = worldSphere(modelToWorld, meshlet.unpackBoundingSphere(mesh.grid));
-    const bool visible = isMeshletVisible(pc.frame, textures[pc.depthPyramidSlot], meshletSphere);
+    const bool visible = isMeshletVisible(pc.draw.frame, textures[pc.draw.depthPyramidSlot], meshletSphere);
 
     SetMeshOutputCounts(visible ? meshlet.vertexCount  : 0,
                         visible ? meshlet.triangleCount : 0);
 
-    if (laneId == 0) incrementMetricCounters(pc.frame, meshlet, visible);
+    if (laneId == 0) incrementMetricCounters(pc.draw.frame, meshlet, visible);
     if (!visible) return;
-    const float4x4 mvp = mul(pc.frame->camera.viewProj, modelToWorld);
-    const float3x3 model = float3x3(modelToWorld);
-    const float3x3 normalToWorld = normalMatrix(modelToWorld);
-    const uint3 positionBits = meshlet.positionBits();
 
-    for (uint i = laneId; i < meshlet.vertexCount; i += MESH_GROUP_SIZE) {
-        const UnpackedVertex vertex = getMeshletVertex(mesh, meshlet, i);
-        verts[i].position      = mul(mvp, float4(vertex.position, 1.0));
-        verts[i].worldPosition = mul(modelToWorld, float4(vertex.position, 1.0)).xyz;
-        verts[i].normal        = normalize(mul(normalToWorld, vertex.normal));
-        // w is handedness and survives the transform unchanged.
-        verts[i].tangent       = float4(mul(model, vertex.tangent.xyz),
-                                        vertex.tangent.w);
-        verts[i].texCoord      = vertex.texCoord;
-        verts[i].materialIndex = mesh.material.value;
-        verts[i].meshletId     = meshletDebugId(groupId, draw.instanceIndex);
-        verts[i].meshletSphere = meshletSphere;
-        verts[i].positionBits  = positionBits.x + positionBits.y + positionBits.z;
-    }
-
-    for (uint i = laneId; i < meshlet.triangleCount; i += MESH_GROUP_SIZE)
-        tris[i] = getMeshletTriangle(mesh, meshlet, i);
+    const ForwardMeshlet forward = ForwardMeshlet(pc.draw.frame, mesh, groupId, draw.instanceIndex,
+                                                  modelToWorld, meshletSphere);
+    for (uint i = laneId; i < forward.vertexCount(); i += MESH_GROUP_SIZE)
+        verts[i] = forward.vertex(i);
+    for (uint i = laneId; i < forward.triangleCount(); i += MESH_GROUP_SIZE)
+        tris[i] = forward.triangle(i);
 }

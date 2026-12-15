@@ -32,17 +32,15 @@ public:
     /**
      * Creates the mesh-draw pipeline.
      * @param ctx Vulkan context supplying device and indirect-draw function.
-     * @param shaderLoader loads the mesh and fragment shader modules.
-     * @param meshShaderPath mesh shader SPIR-V file.
-     * @param fragmentShaderPath fragment shader SPIR-V file.
+     * @param shaderLoader loads the task, mesh and fragment shader modules.
+     * @param shaders shader sources of the mesh draw.
      * @param colorFormat swapchain format.
      * @param extent rendering size in texels.
      * @param textureLayout TextureManager's bindless set layout, bound as set 0.
      * @return false on pipeline creation failure.
      */
     [[nodiscard]] bool init(VulkanContext& ctx, ShaderLoader& shaderLoader,
-                            const std::filesystem::path& meshShaderPath,
-                            const std::filesystem::path& fragmentShaderPath,
+                            const DrawPassShaders& shaders,
                             vk::Format colorFormat, vk::Extent2D extent,
                             vk::DescriptorSetLayout textureLayout);
 

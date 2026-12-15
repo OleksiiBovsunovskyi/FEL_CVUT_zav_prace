@@ -1,4 +1,5 @@
 import GPUTypes;
+import GPURendererConstants;
 import instance_unpack;
 import AtomicAdd;
 import SphereVisibilityTest;
@@ -34,7 +35,9 @@ void main(uint3 threadId : SV_DispatchThreadID) {
     const uint slot = atomicAdd(&pc.commandCount->commandCount, 1);
     atomicAdd(&counters->instancesDrawn, 1);
 
-    pc.commands[slot].groupCountX = mesh.meshletCount;
+    pc.commands[slot].groupCountX = pc.frame->useTaskShaderCulling
+                                        ? (mesh.meshletCount + TASK_GROUP_SIZE - 1) / TASK_GROUP_SIZE
+                                        : mesh.meshletCount;
     pc.commands[slot].groupCountY = 1;
     pc.commands[slot].groupCountZ = 1;
 

@@ -32,6 +32,7 @@ public:
         showVertexPositionSize = flags.showVertexPositionSize;
         useDeferred            = settings.bUseDeferred;
         useHiZOcclusionCulling = settings.bUseHiZOC;
+        useTaskShaderCulling   = settings.bUseTaskShaderCulling;
     }
 
     PROPERTY() bool showMeshlets           = false;
@@ -40,6 +41,7 @@ public:
     PROPERTY() bool showVertexPositionSize = false;
     PROPERTY() bool useDeferred            = false;
     PROPERTY() bool useHiZOcclusionCulling = false;
+    PROPERTY() bool useTaskShaderCulling   = false;
 
     void onTick(float) {
         renderer_.setDebugFlags(DebugFlags{
@@ -51,6 +53,7 @@ public:
         renderer_.setSettings(RendererSettings{
             .bUseDeferred = useDeferred,
             .bUseHiZOC    = useHiZOcclusionCulling,
+            .bUseTaskShaderCulling = useTaskShaderCulling,
         });
     }
 
@@ -60,6 +63,12 @@ public:
     }
 
     EDITOR_FUNCTION() FrameMetrics getFrameMetrics() const { return Metrics::get().lastFrame(); }
+
+    /// @return debug flags the renderer is drawing with
+    EDITOR_FUNCTION() DebugFlags getDebugFlags() const { return renderer_.getDebugFlags(); }
+
+    /// @return settings the renderer is drawing with
+    EDITOR_FUNCTION() RendererSettings getRendererSettings() const { return renderer_.getSettings(); }
 
 private:
     Renderer& renderer_;

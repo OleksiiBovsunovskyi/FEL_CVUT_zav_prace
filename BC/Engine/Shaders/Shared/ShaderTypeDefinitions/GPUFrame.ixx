@@ -34,7 +34,8 @@ export struct alignas(16) GPUFrameData {
     GpuBool                 useHiZOC;
     GpuBool                 debugShowVertexPositionSize;
     glm::mat4               hiZViewProj;
-    uint32_t                padding[1];
+    //If fallse, culling goes back to the mesh shader
+    GpuBool                 useTaskShaderCulling;
 };
 
 static_assert(sizeof(GPUFrameData) == 176);

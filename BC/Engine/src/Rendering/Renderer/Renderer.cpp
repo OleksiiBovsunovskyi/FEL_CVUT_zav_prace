@@ -17,6 +17,9 @@ import Image;
 import ComputePass;
 import Resource;
 import RendererConfig;
+import DrawPass;
+
+constexpr const char* MESHLET_CULL_TASK_SHADER = "Core/Renderer/meshlet_cull_task.slang";
 
 bool Renderer::init(VulkanContext& ctx, ShaderLoader& shaderLoader,
                     vk::Format colorFormat, vk::Extent2D extent,
@@ -39,17 +42,28 @@ bool Renderer::init(VulkanContext& ctx, ShaderLoader& shaderLoader,
         return false;
     }
     //TODO: Add mesh shader override.
-    if (!forward_.init(ctx, shaderLoader, "Core/Renderer/Forward/forward_mesh.slang",
-                       "Core/Renderer/Forward/forward_frag.slang", colorFormat, extent,
-                       textures.layout())) {
+    if (!forward_.init(ctx, shaderLoader,
+                       DrawPassShaders{
+                           .mesh         = "Core/Renderer/Forward/forward_mesh.slang",
+                           .fragment     = "Core/Renderer/Forward/forward_frag.slang",
+                           .task         = MESHLET_CULL_TASK_SHADER,
+                           .meshFromTask = "Core/Renderer/Forward/forward_mesh_from_task.slang",
+                       },
+                       colorFormat, extent, textures.layout())) {
         destroy();
         return false;
     }
     if (!deferred_.init(ctx, shaderLoader,
-        "Core/Renderer/Deferred/deferred_mesh.slang",
-        "Core/Renderer/Deferred/DirectlySampleVBuffer/deferred_vBuffer_direct_frag.slang",
-        "Core/Renderer/Deferred/visibility_buffer_mesh.slang",
-        "Core/Renderer/Deferred/visibility_buffer_frag.slang",
+        DrawPassShaders{
+            .mesh     = "Core/Renderer/Deferred/deferred_mesh.slang",
+            .fragment = "Core/Renderer/Deferred/DirectlySampleVBuffer/deferred_vBuffer_direct_frag.slang",
+        },
+        DrawPassShaders{
+            .mesh         = "Core/Renderer/Deferred/visibility_buffer_mesh.slang",
+            .fragment     = "Core/Renderer/Deferred/visibility_buffer_frag.slang",
+            .task         = MESHLET_CULL_TASK_SHADER,
+            .meshFromTask = "Core/Renderer/Deferred/visibility_buffer_mesh_from_task.slang",
+        },
         colorFormat,
         extent,
         textures.layout())) {
@@ -128,6 +142,7 @@ void Renderer::render(Frame::Recording& recording,
             .useHiZOC = settings_.bUseHiZOC && depthPyramidBuiltLastFrame_,
             .debugShowVertexPositionSize = debugFlags_.showVertexPositionSize,
             .hiZViewProj = depthPyramidViewProjection_,
+            .useTaskShaderCulling = settings_.bUseTaskShaderCulling,
         });
     //Push changed instances to gpu
     const PreparedMeshDraw meshDraw =
@@ -145,6 +160,7 @@ void Renderer::render(Frame::Recording& recording,
         .drawCallback     = draw_,
         .timings          = timings_,
         .depthPyramidSlot = depthPyramid.sampledSlot(),
+        .useTaskShaderCulling = settings_.bUseTaskShaderCulling,
     };
     if (settings_.bUseDeferred) {
         deferred_.render(renderInputs, sharedResources_);

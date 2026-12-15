@@ -1,22 +1,13 @@
 ﻿module;
-#include <vulkan/vulkan_core.h>
+#include <cstddef>
 
 export module GPUVisibilityPass;
 
-import GPUCoreTypes;
-import GPUFrame;
-import GPUDraw;
-import Instance;
-//Invalid texture index for the depth pyramid
-//(We want to do oc culling for visibility pass)
-import GPUMaterial;
+import GPUPushConstants;
 
 export struct GPUVisibilityPassPush
 {
-    GpuPtr<GPUFrameData> frame;
-    //Geometry we are going to draw
-    GpuPtr<GPUDrawData> drawData;
-    //Instances we are going to draw
-    GpuPtr<Instance>   instances;
-    uint32_t depthPyramidSlot = INVALID_TEXTURE_INDEX;
+    GPUMeshDrawPushHeader draw;
 };
+
+static_assert(offsetof(GPUVisibilityPassPush, draw) == 0);

@@ -17,20 +17,19 @@ import VisibilityBufferImageDesc;
 import RendererConfig;
 
 bool DeferredRenderer::init(VulkanContext& ctx, ShaderLoader& shaderLoader,
-                            const std::filesystem::path& meshShaderPath,
-                            const std::filesystem::path& fragmentShaderPath,
-                            const std::filesystem::path& visibilityMeshShaderPath,
-                            const std::filesystem::path& visibilityFragmentShaderPath,
+                            const DrawPassShaders& drawShaders,
+                            const DrawPassShaders& visibilityShaders,
                             vk::Format colorFormat, vk::Extent2D extent,
                             vk::DescriptorSetLayout textureLayout) {
-    if (!visibilityPass_.init(ctx.device(), shaderLoader, visibilityMeshShaderPath,
-                              visibilityFragmentShaderPath, visibilityBufferDesc(extent).format,
+    if (!visibilityPass_.init(ctx.device(), shaderLoader, visibilityShaders,
+                              visibilityBufferDesc(extent).format,
                               DEPTH_FORMAT, ctx.cmdDrawMeshTasksIndirectCount(), textureLayout)) {
         logError("DeferredRenderer::init: failed to initialize visibility pass");
         destroy();
         return false;
     }
-    if (!drawPass_.init(ctx.device(), shaderLoader, meshShaderPath, fragmentShaderPath,
+    if (!drawPass_.init(ctx.device(), shaderLoader,
+                        DrawPassShaders{.mesh = drawShaders.mesh, .fragment = drawShaders.fragment},
                         colorFormat, DEPTH_FORMAT, ctx.cmdDrawMeshTasksIndirectCount(),
                         textureLayout, true, true)) {
         logError("DeferredRenderer::init: failed to initialize draw pass");
@@ -65,15 +64,18 @@ void DeferredRenderer::render(const RenderInputs& inputs, SharedResources& share
 
         cmd.beginRendering(visibilityRenderingInfo);
         GPUVisibilityPassPush visibilityPush{
-            .frame = inputs.frameData,
-            .drawData = preparedMeshDraw.drawData,
-            .instances = preparedMeshDraw.instances,
-            .depthPyramidSlot = inputs.depthPyramidSlot.value,
+            .draw = {
+                .frame = inputs.frameData,
+                .drawData = preparedMeshDraw.drawData,
+                .instances = preparedMeshDraw.instances,
+                .depthPyramidSlot = inputs.depthPyramidSlot.value,
+            },
         };
         visibilityPass_.record(cmd, recording.extent(), visibilityPush,
                                preparedMeshDraw.indirectCommands,
                                preparedMeshDraw.indirectCount,
-                               preparedMeshDraw.instanceCount, inputs.textureSet);
+                               preparedMeshDraw.instanceCount, inputs.textureSet,
+                               inputs.useTaskShaderCulling);
         inputs.timings.mark(cmd, &FrameMetrics::visibilityPass);
         cmd.endRendering();
 
