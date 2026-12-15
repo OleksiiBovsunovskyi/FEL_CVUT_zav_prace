@@ -7,5 +7,5 @@ Metrics& Metrics::get() {
 
 void Metrics::endFrame() {
     last_    = current_;
-    current_ = {};
+    current_ = {.frame = last_.frame + 1};
 }

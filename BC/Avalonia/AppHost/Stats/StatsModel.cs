@@ -9,7 +9,8 @@ public readonly record struct StatValue(string Name, double Value);
 /// <summary>
 /// One getFrameMetrics reply
 /// </summary>
-public sealed record FrameSample(IReadOnlyList<StatValue> Timings, IReadOnlyList<StatValue> Counters)
+/// <param name="Frame">engine frame the reply measures</param>
+public sealed record FrameSample(long Frame, IReadOnlyList<StatValue> Timings, IReadOnlyList<StatValue> Counters)
 {
     public double GpuTotalMs { get; } = Timings.Sum(t => t.Value);
 }
@@ -21,6 +22,7 @@ public sealed record FrameSample(IReadOnlyList<StatValue> Timings, IReadOnlyList
 public sealed class StatsModel : IDisposable
 {
     private const string FrameMetricsFunction = "getFrameMetrics";
+    private const string FrameField = "frame";
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(16);
 
     private readonly EditorFunctionPoller _poller;
@@ -48,20 +50,26 @@ public sealed class StatsModel : IDisposable
 
     private void OnResult(EditorCallResult result) => SampleReceived?.Invoke(Parse(result));
 
-    /// <summary>Float fields become timings, Int fields become counters; other kinds are skipped.</summary>
+    /// <summary>The frame field becomes the frame, Float fields become timings, Int fields become counters; other kinds are skipped.</summary>
     /// TODO: Do this properly, discrimiting by field name, or separating sources on the engine side.
     private static FrameSample Parse(EditorCallResult result)
     {
+        long frame = 0;
         var timings = new List<StatValue>();
         var counters = new List<StatValue>();
         foreach (EditorField field in result.Fields)
         {
+            if (field.Name == FrameField)
+            {
+                frame = field.Value.GetInt64();
+                continue;
+            }
             switch (field.Kind)
             {
                 case EditorValueKind.Float: timings.Add(new(field.Name, field.Value.GetDouble())); break;
                 case EditorValueKind.Int: counters.Add(new(field.Name, field.Value.GetInt64())); break;
             }
         }
-        return new FrameSample(timings, counters);
+        return new FrameSample(frame, timings, counters);
     }
 }

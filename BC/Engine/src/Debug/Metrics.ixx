@@ -11,6 +11,8 @@ export module Metrics;
  * zero for a measurement not taken that frame.
  */
 export struct CLASS() FrameMetrics {
+    PROPERTY() int32_t frame = 0;
+
     PROPERTY() float scatterInstances  = 0.0f;
     PROPERTY() float buildDrawCommands = 0.0f;
     PROPERTY() float buildDepthPyramid = 0.0f;
@@ -48,7 +50,7 @@ public:
     /// @return measurements of the last frame passed to Metrics::endFrame()
     [[nodiscard]] const FrameMetrics& lastFrame() const { return last_; }
 
-    /// Keeps the collected frame as Metrics::lastFrame() and starts the next with every value zero.
+    /// Keeps the collected frame as Metrics::lastFrame() and starts the next with every measurement zero.
     void endFrame();
 
 private:
