@@ -1,0 +1,21 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:fieldRow="using:AppView.CustomControlls.FieldRow">
+  <ControlTheme x:Key="{x:Type fieldRow:FieldRow}" TargetType="fieldRow:FieldRow">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="#242B2B" CornerRadius="0" Padding="4,2" 
+        Height="30" BorderThickness="2" BorderBrush="DarkGray">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ContentPresenter Content="{TemplateBinding Header}"
+                              IsVisible="{TemplateBinding Header, Converter={x:Static ObjectConverters.IsNotNull}}"
+                              VerticalAlignment="Center" />
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>

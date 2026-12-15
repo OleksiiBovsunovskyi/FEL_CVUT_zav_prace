@@ -1,0 +1,50 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:numeric="using:AppView.CustomControlls.NumericVariableField">
+  <!-- Bare text editor: the number only, no border, hover or focus decoration -->
+  <ControlTheme x:Key="NumericVariableFieldText" TargetType="TextBox">
+    <Setter Property="CaretBrush" Value="#151515" />
+    <Setter Property="SelectionBrush" Value="#3A6EA5" />
+    <Setter Property="SelectionForegroundBrush" Value="White" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ScrollViewer Name="PART_ScrollViewer"
+                      HorizontalScrollBarVisibility="Hidden"
+                      VerticalScrollBarVisibility="Disabled">
+          <TextPresenter Name="PART_TextPresenter"
+                         Text="{TemplateBinding Text, Mode=TwoWay}"
+                         CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                         CaretIndex="{TemplateBinding CaretIndex}"
+                         SelectionStart="{TemplateBinding SelectionStart}"
+                         SelectionEnd="{TemplateBinding SelectionEnd}"
+                         TextAlignment="{TemplateBinding TextAlignment}"
+                         SelectionBrush="{TemplateBinding SelectionBrush}"
+                         SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                         CaretBrush="{TemplateBinding CaretBrush}"
+                         VerticalAlignment="Center" />
+        </ScrollViewer>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+
+  <!-- PART_TextBox is found by name by NumericVariableField and NumericUpDown -->
+  <ControlTheme x:Key="{x:Type numeric:NumericVariableField}" TargetType="numeric:NumericVariableField">
+    <Setter Property="Background" Value="#C8C8C8" />
+    <Setter Property="Foreground" Value="#151515" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+          <TextBox Name="PART_TextBox"
+                   Theme="{StaticResource NumericVariableFieldText}"
+                   Foreground="{TemplateBinding Foreground}"
+                   IsReadOnly="{TemplateBinding IsReadOnly}"
+                   Text="{TemplateBinding Text}"
+                   TextAlignment="{TemplateBinding TextAlignment}"
+                   AcceptsReturn="False"
+                   TextWrapping="NoWrap" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>
