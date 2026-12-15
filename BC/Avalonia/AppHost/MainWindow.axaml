@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:AppHost"
+        xmlns:objects="using:AppHost.Objects"
         xmlns:appView="using:AppView"
         xmlns:stats="using:AppHost.Stats"
         x:Class="AppHost.MainWindow"
@@ -49,12 +49,23 @@
 
     <GridSplitter Grid.Column="1" Background="#0A0A0A" ResizeDirection="Columns" />
 
-    <!-- Reflected objects -->
-    <DockPanel Grid.Column="2" Background="#383838">
-      <Border DockPanel.Dock="Top" Classes="paneHeader">
-        <TextBlock Text="Objects" FontWeight="SemiBold" />
-      </Border>
-      <local:ReflectedObjectsPanel Name="ObjectsPanel" Margin="6"/>
-    </DockPanel>
+    <!-- Reflected objects and the selected object's properties -->
+    <Grid Grid.Column="2" Background="#383838" RowDefinitions="*,4,2*">
+      <DockPanel Grid.Row="0">
+        <Border DockPanel.Dock="Top" Classes="paneHeader">
+          <TextBlock Text="Objects" FontWeight="SemiBold" />
+        </Border>
+        <objects:ObjectsView Name="ObjectsList" Margin="6" />
+      </DockPanel>
+
+      <GridSplitter Grid.Row="1" Background="#0A0A0A" ResizeDirection="Rows" />
+
+      <DockPanel Grid.Row="2">
+        <Border DockPanel.Dock="Top" Classes="paneHeader">
+          <TextBlock Text="Properties" FontWeight="SemiBold" />
+        </Border>
+        <objects:ObjectPropertiesView Name="ObjectProperties" Margin="6" />
+      </DockPanel>
+    </Grid>
   </Grid>
 </Window>

@@ -2,34 +2,24 @@ using System.Text;
 using System.Text.Json;
 using System.Windows.Input;
 using AppView.Editor.Model;
+using AppView.Editor.ViewModels;
 
-namespace AppView.Editor.ViewModels;
+namespace AppHost.Objects;
 
 /// <summary>Reflected function; <see cref="ResultText"/> shows the last call as `field = value` lines or the error.</summary>
-public sealed class FunctionViewModel : ViewModelBase
+public sealed class FunctionVM : ViewModelBase
 {
-    private readonly EditorClient _client;
-    private readonly ObjectHandle _handle;
-    private string? _resultType;
+    private readonly ObjectPropertiesModel _model;
     private string _resultText = "";
 
-    public FunctionViewModel(EditorClient client, ObjectHandle handle, EditorFunction function)
+    public FunctionVM(ObjectPropertiesModel model, string name)
     {
-        _client = client;
-        _handle = handle;
-        Name = function.Name;
-        _resultType = function.Result;
+        _model = model;
+        Name = name;
         Call = new DelegateCommand(Invoke);
     }
 
     public string Name { get; }
-
-    /// <summary>Type name of the returned value, null for a void function.</summary>
-    public string? ResultType
-    {
-        get => _resultType;
-        private set => SetField(ref _resultType, value);
-    }
 
     public string ResultText
     {
@@ -39,20 +29,7 @@ public sealed class FunctionViewModel : ViewModelBase
 
     public ICommand Call { get; }
 
-    public void Apply(EditorFunction function) => ResultType = function.Result;
-
-    private void Invoke()
-    {
-        EditorRequestId id = _client.Call(_handle, Name);
-        void OnResult(EditorRequestId replyId, EditorCallResult result)
-        {
-            if (replyId != id) return;
-            _client.CallResultReceived -= OnResult;
-            ResultText = Format(result);
-        }
-        _client.CallResultReceived += OnResult;
-        _client.RequestSnapshot();
-    }
+    private async void Invoke() => ResultText = Format(await _model.Call(Name));
 
     private static string Format(EditorCallResult result)
     {

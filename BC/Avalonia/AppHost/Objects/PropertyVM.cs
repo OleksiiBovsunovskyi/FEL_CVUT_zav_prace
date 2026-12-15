@@ -1,22 +1,21 @@
 using System.Text.Json;
 using AppView.Editor.Model;
+using AppView.Editor.ViewModels;
 
-namespace AppView.Editor.ViewModels;
+namespace AppHost.Objects;
 
 /// <summary>
-/// One reflected property. Value setters send the matching editor_set_* call and request a snapshot;
-/// values applied from a snapshot are not sent back.
+/// One reflected property. Value setters write through <see cref="ObjectPropertiesModel"/>;
+/// values applied from a snapshot are not written back.
 /// </summary>
-public abstract class PropertyViewModel : ViewModelBase
+public abstract class PropertyVM : ViewModelBase
 {
-    private readonly EditorClient _client;
-    private readonly ObjectHandle _handle;
+    private readonly ObjectPropertiesModel _model;
     private bool _applyingSnapshot;
 
-    protected PropertyViewModel(EditorClient client, ObjectHandle handle, string name, EditorValueKind kind)
+    protected PropertyVM(ObjectPropertiesModel model, string name, EditorValueKind kind)
     {
-        _client = client;
-        _handle = handle;
+        _model = model;
         Name = name;
         Kind = kind;
     }
@@ -33,31 +32,31 @@ public abstract class PropertyViewModel : ViewModelBase
         finally { _applyingSnapshot = false; }
     }
 
-    public static PropertyViewModel? Create(EditorClient client, ObjectHandle handle, EditorProperty property) =>
+    /// <returns>a view model for the property's kind, null for a kind without an editor</returns>
+    public static PropertyVM? Create(ObjectPropertiesModel model, EditorProperty property) =>
         property.Kind switch
         {
-            EditorValueKind.Bool => new BoolPropertyViewModel(client, handle, property.Name),
-            EditorValueKind.Int => new IntPropertyViewModel(client, handle, property.Name),
-            EditorValueKind.Float => new FloatPropertyViewModel(client, handle, property.Name),
-            EditorValueKind.Enum => new EnumPropertyViewModel(client, handle, property.Name),
+            EditorValueKind.Bool => new BoolPropertyVM(model, property.Name),
+            EditorValueKind.Int => new IntPropertyVM(model, property.Name),
+            EditorValueKind.Float => new FloatPropertyVM(model, property.Name),
+            EditorValueKind.Enum => new EnumPropertyVM(model, property.Name),
             _ => null,
         };
 
     protected abstract void ApplyValue(EditorProperty property);
 
     /// <summary>Sends a user edit; edits that originate from <see cref="Apply"/> are dropped.</summary>
-    protected void Commit(Action<EditorClient, ObjectHandle, string> send)
+    protected void Commit(Action<ObjectPropertiesModel, string> send)
     {
         if (_applyingSnapshot) return;
-        send(_client, _handle, Name);
-        _client.RequestSnapshot();
+        send(_model, Name);
     }
 
     protected bool IsApplyingSnapshot => _applyingSnapshot;
 }
 
-public sealed class BoolPropertyViewModel(EditorClient client, ObjectHandle handle, string name)
-    : PropertyViewModel(client, handle, name, EditorValueKind.Bool)
+public sealed class BoolPropertyVM(ObjectPropertiesModel model, string name)
+    : PropertyVM(model, name, EditorValueKind.Bool)
 {
     private bool _value;
 
@@ -67,7 +66,7 @@ public sealed class BoolPropertyViewModel(EditorClient client, ObjectHandle hand
         set
         {
             if (!SetField(ref _value, value)) return;
-            Commit((c, h, n) => c.SetBool(h, n, value));
+            Commit((m, n) => m.SetBool(n, value));
         }
     }
 
@@ -75,12 +74,12 @@ public sealed class BoolPropertyViewModel(EditorClient client, ObjectHandle hand
         Value = property.Value.ValueKind == JsonValueKind.True;
 }
 
-public sealed class IntPropertyViewModel(EditorClient client, ObjectHandle handle, string name)
-    : PropertyViewModel(client, handle, name, EditorValueKind.Int)
+public sealed class IntPropertyVM(ObjectPropertiesModel model, string name)
+    : PropertyVM(model, name, EditorValueKind.Int)
 {
     private int _value;
 
-    /// <summary>Decimal because NumericUpDown.Value is decimal; a cleared field is ignored.</summary>
+    /// <summary>Decimal because NumericVariableField.Value is decimal; a cleared field is ignored.</summary>
     public decimal? Value
     {
         get => _value;
@@ -93,7 +92,7 @@ public sealed class IntPropertyViewModel(EditorClient client, ObjectHandle handl
             }
             int next = (int)Math.Clamp(Math.Round(value.Value), int.MinValue, int.MaxValue);
             if (!SetField(ref _value, next)) return;
-            Commit((c, h, n) => c.SetInt(h, n, next));
+            Commit((m, n) => m.SetInt(n, next));
         }
     }
 
@@ -101,12 +100,12 @@ public sealed class IntPropertyViewModel(EditorClient client, ObjectHandle handl
         Value = property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out int v) ? v : 0;
 }
 
-public sealed class FloatPropertyViewModel(EditorClient client, ObjectHandle handle, string name)
-    : PropertyViewModel(client, handle, name, EditorValueKind.Float)
+public sealed class FloatPropertyVM(ObjectPropertiesModel model, string name)
+    : PropertyVM(model, name, EditorValueKind.Float)
 {
     private float _value;
 
-    /// <summary>Decimal because NumericUpDown.Value is decimal; a cleared field is ignored.</summary>
+    /// <summary>Decimal because NumericVariableField.Value is decimal; a cleared field is ignored.</summary>
     public decimal? Value
     {
         get => float.IsFinite(_value) ? (decimal)_value : 0m;
@@ -120,7 +119,7 @@ public sealed class FloatPropertyViewModel(EditorClient client, ObjectHandle han
             if (value == Value) return;
             float next = (float)value.Value;
             if (!SetField(ref _value, next)) return;
-            Commit((c, h, n) => c.SetFloat(h, n, next));
+            Commit((m, n) => m.SetFloat(n, next));
         }
     }
 
@@ -128,8 +127,8 @@ public sealed class FloatPropertyViewModel(EditorClient client, ObjectHandle han
         SetField(ref _value, property.Value.ValueKind == JsonValueKind.Number ? property.Value.GetSingle() : 0f, nameof(Value));
 }
 
-public sealed class EnumPropertyViewModel(EditorClient client, ObjectHandle handle, string name)
-    : PropertyViewModel(client, handle, name, EditorValueKind.Enum)
+public sealed class EnumPropertyVM(ObjectPropertiesModel model, string name)
+    : PropertyVM(model, name, EditorValueKind.Enum)
 {
     private IReadOnlyList<EditorEnumerator> _enumerators = [];
     private EditorEnumerator? _selected;
@@ -151,7 +150,7 @@ public sealed class EnumPropertyViewModel(EditorClient client, ObjectHandle hand
                 return;
             }
             if (!SetField(ref _selected, value)) return;
-            Commit((c, h, n) => c.SetEnum(h, n, value.Value));
+            Commit((m, n) => m.SetEnum(n, value.Value));
         }
     }
 

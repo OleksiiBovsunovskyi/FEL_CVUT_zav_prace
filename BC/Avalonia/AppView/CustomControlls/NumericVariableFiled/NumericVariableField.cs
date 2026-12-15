@@ -8,8 +8,6 @@ using Avalonia.Interactivity;
 namespace AppView.CustomControlls.NumericVariableField;
 public class NumericVariableField : NumericUpDown
 {
-    protected override Type StyleKeyOverride => typeof(NumericUpDown);
-
     public static readonly StyledProperty<double> PixelsPerStepProperty =
         AvaloniaProperty.Register<NumericVariableField, double>(
             nameof(PixelsPerStep), 4);

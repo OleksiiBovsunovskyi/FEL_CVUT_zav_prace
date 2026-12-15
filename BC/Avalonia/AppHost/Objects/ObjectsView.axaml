@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:objects="using:AppHost.Objects"
+             x:Class="AppHost.Objects.ObjectsView"
+             x:DataType="objects:ObjectsVM">
+  <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" Background="Transparent">
+    <ListBox.ItemTemplate>
+      <DataTemplate x:DataType="objects:ObjectRowVM">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+            <TextBlock Text="{Binding TypeName}" Opacity="0.6" />
+          </StackPanel>
+      </DataTemplate>
+    </ListBox.ItemTemplate>
+  </ListBox>
+</UserControl>

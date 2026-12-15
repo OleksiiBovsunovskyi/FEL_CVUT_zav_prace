@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:objects="using:AppHost.Objects"
+             xmlns:model="using:AppView.Editor.Model"
+             xmlns:numeric="clr-namespace:AppView.CustomControlls.NumericVariableField;assembly=AppView"
+             xmlns:fieldRow="clr-namespace:AppView.CustomControlls.FieldRow;assembly=AppView"
+             x:Class="AppHost.Objects.ObjectPropertiesView"
+             x:DataType="objects:ObjectPropertiesVM">
+
+  <Panel>
+    <fieldRow:FieldRow Header="Property Name: ">
+      <numeric:NumericVariableField Value="1231" FormatString="0" Increment="1" MinWidth="120" />
+    </fieldRow:FieldRow>
+
+
+    <TextBlock Text="No object selected" Opacity="0.6" IsVisible="{Binding !HasObject}" />
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasObject}">
+      <StackPanel Spacing="4">
+        <!-- Object name and type -->
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+          <TextBlock Text="{Binding TypeName}" Opacity="0.6" />
+        </StackPanel>
+
+        <ItemsControl ItemsSource="{Binding Properties}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="objects:PropertyVM">
+              <fieldRow:FieldRow Header="{Binding Name}" Content="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+
+          <ItemsControl.DataTemplates>
+            <!-- Boolean properties -->
+            <DataTemplate DataType="objects:BoolPropertyVM">
+              <CheckBox IsChecked="{Binding Value}" />
+            </DataTemplate>
+            <!-- Int properties -->
+            <DataTemplate DataType="objects:IntPropertyVM">
+              <numeric:NumericVariableField Value="{Binding Value}" FormatString="0" Increment="1" MinWidth="120" />
+            </DataTemplate>
+            <!-- Float properties -->
+            <DataTemplate DataType="objects:FloatPropertyVM">
+              <numeric:NumericVariableField Value="{Binding Value}" FormatString="0.###" Increment="0.1" MinWidth="120" />
+            </DataTemplate>
+            <!-- Enum properties -->
+            <DataTemplate DataType="objects:EnumPropertyVM">
+              <ComboBox ItemsSource="{Binding Enumerators}" SelectedItem="{Binding Selected}" MinWidth="120">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="model:EditorEnumerator">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </DataTemplate>
+          </ItemsControl.DataTemplates>
+        </ItemsControl>
+
+        <ItemsControl ItemsSource="{Binding Functions}">
+          <ItemsControl.ItemTemplate>
+            <!-- Editor functions -->
+            <DataTemplate x:DataType="objects:FunctionVM">
+              <fieldRow:FieldRow>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="{Binding Name}" Command="{Binding Call}" />
+                  <TextBlock Text="{Binding ResultText}" VerticalAlignment="Center" />
+                </StackPanel>
+              </fieldRow:FieldRow>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>
