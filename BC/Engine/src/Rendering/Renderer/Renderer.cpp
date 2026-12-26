@@ -132,7 +132,7 @@ void Renderer::render(Frame::Recording& recording,
 
     //Prepare frame data. 
     const GpuPtr<GPUFrameData> frame = frameRecord_.write(
-        recording.frameInFlight(),
+        recording.commandBuffer(), recording.frameInFlight(),
         GPUFrameData{
             .camera       = GPUCameraData{viewProjection, glm::vec4(cameraPosition, 1.0f)},
             .drawCounters = drawStats_.beginFrame(recording, static_cast<uint32_t>(instances.size())),
@@ -143,7 +143,8 @@ void Renderer::render(Frame::Recording& recording,
             .debugShowVertexPositionSize = debugFlags_.showVertexPositionSize,
             .hiZViewProj = depthPyramidViewProjection_,
             .useTaskShaderCulling = settings_.bUseTaskShaderCulling,
-        });
+        },
+        FRAME_DATA_READ);
     //Push changed instances to gpu
     const PreparedMeshDraw meshDraw =
         meshDrawResources_.prepare(recording, instances, changed, frame, textures_->set(),

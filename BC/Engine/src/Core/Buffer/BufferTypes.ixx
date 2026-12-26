@@ -54,22 +54,6 @@ export struct DeviceOnlyBuffer {
     static constexpr vma::MemoryUsage           memory       = vma::MemoryUsage::eAutoPreferDevice;
     static constexpr vma::AllocationCreateFlags flags        = {};
     static constexpr bool                       hostWritable = false;
-    /// Device-local is the only acceptable placement, so no warning is possible.
-    static constexpr bool                     warnIfHost   = false;
-};
-
-/// VRAM the CPU writes through the BAR window; VMA falls back to host memory.
-export struct DeviceHostMappedBuffer {
-    template <typename T> using Span = MappedSpan<T>;
-
-    static constexpr vma::MemoryUsage           memory =
-        vma::MemoryUsage::eAuto;
-    static constexpr vma::AllocationCreateFlags flags =
-        vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
-        vma::AllocationCreateFlagBits::eMapped;
-    static constexpr bool                       hostWritable = true;
-    /// The fallback to host memory is silent otherwise.
-    static constexpr bool                       warnIfHost   = true;
 };
 
 /// Host memory the GPU reads over PCIe.
@@ -82,7 +66,18 @@ export struct HostDeviceReadableBuffer {
         vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
         vma::AllocationCreateFlagBits::eMapped;
     static constexpr bool                       hostWritable = true;
-    static constexpr bool                       warnIfHost   = false;
+};
+
+/// Host memory the GPU copies into and the CPU reads.
+export struct HostReadbackBuffer {
+    template <typename T> using Span = MappedSpan<T>;
+
+    static constexpr vma::MemoryUsage           memory =
+        vma::MemoryUsage::eAutoPreferHost;
+    static constexpr vma::AllocationCreateFlags flags =
+        vma::AllocationCreateFlagBits::eHostAccessRandom |
+        vma::AllocationCreateFlagBits::eMapped;
+    static constexpr bool                       hostWritable = true;
 };
 
 /// Read as storage through a device address, and filled by a transfer.

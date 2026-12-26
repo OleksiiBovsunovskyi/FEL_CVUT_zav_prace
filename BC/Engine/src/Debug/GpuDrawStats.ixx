@@ -5,6 +5,7 @@ module;
 
 export module GpuDrawStats;
 
+import AllocatedBuffer;
 import Frame;
 import FrameInFlightIndex;
 import GPUTypes;
@@ -13,6 +14,7 @@ import VulkanContext;
 
 /**
  * Owns the GPUDrawCounters the draw shaders add into, one per frame-in-flight slot.
+ * Owns the host copy each slot's counters are read from.
  */
 export class GpuDrawStats {
 public:
@@ -22,7 +24,7 @@ public:
     GpuDrawStats& operator=(const GpuDrawStats&) = delete;
 
     /**
-     * Allocates one mapped GPUDrawCounters per frame-in-flight slot.
+     * Allocates one GPUDrawCounters and its host copy per frame-in-flight slot.
      * @param ctx supplies the device and the VMA allocator.
      * @return false on a failed allocation.
      */
@@ -40,15 +42,16 @@ public:
                                                      uint32_t instanceCount);
 
     /**
-     * Makes this recording's counters readable by the host once it completes.
-     * @param recording active frame recording.
-     * @note Records a pipeline barrier
+     * Copies this recording's counters to host memory, readable once it completes.
+     * @param recording active frame recording, outside a render pass.
      */
     void endFrame(Frame::Recording& recording);
 
 private:
     PerFrameRecord<GPUDrawCounters>    records_;
-    /// Slots holding counters of a submitted recording.
+    /// Host copies of records_.
+    std::array<AllocatedBuffer<HostReadbackBuffer>, FRAMES_IN_FLIGHT> readbacks_;
+    /// Slots whose readbacks_ entry holds counters of a finished recording.
     std::array<bool, FRAMES_IN_FLIGHT> written_{};
     /// Counters of the most recently completed recording.
     GPUDrawCounters                    latest_{};

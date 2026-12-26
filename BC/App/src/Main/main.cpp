@@ -122,8 +122,8 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                 app.init(raw->bridge, initialExtent, root, uuid);
                 timer.lap("VulkanApp::init");
                // app.notifyAppStateUpdate("Loading scene...");
-               // const std::filesystem::path modelPath = root / "Assets" / "caldera_capital.pmma";
-               //std::shared_ptr<MultiMesh> model = app.getLoader().loadModel(modelPath);
+                const std::filesystem::path modelPath = root / "Assets" / "caldera_capital.pmma";
+               std::shared_ptr<MultiMesh> model = app.getLoader().loadModel(modelPath);
                //if (!model) {
                //    raw->bridge.notifyError("failed to load " + modelPath.string());
                //    return;
@@ -135,8 +135,8 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                 RendererController& rendererController =
                     app.getScene().CreateObjectInScene<RendererController>(app.getRenderer());
 //
-                //auto& sceneObject = app.getScene().CreateObjectInScene<Object>();
-                //sceneObject.addComponent(RenderComponent(model));
+               auto& sceneObject = app.getScene().CreateObjectInScene<Object>();
+               sceneObject.addComponent(RenderComponent(model));
 //
                 Player& player = app.getScene().CreateObjectInScene<Player>();
                 player.getMovement().setSpeed(1);

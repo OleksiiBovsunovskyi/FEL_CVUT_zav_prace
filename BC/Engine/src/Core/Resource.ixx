@@ -43,6 +43,15 @@ export struct ResourceAccess {
     }
 };
 
+// Buffer accesses of copies and of the CPU.
+
+export constexpr ResourceAccess TRANSFER_READ{vk::PipelineStageFlagBits2::eAllTransfer,
+                                              vk::AccessFlagBits2::eTransferRead};
+export constexpr ResourceAccess TRANSFER_WRITE{vk::PipelineStageFlagBits2::eAllTransfer,
+                                               vk::AccessFlagBits2::eTransferWrite};
+export constexpr ResourceAccess HOST_READ{vk::PipelineStageFlagBits2::eHost,
+                                          vk::AccessFlagBits2::eHostRead};
+
 /**
  * Image and buffer barriers collected for one vkCmdPipelineBarrier2.
  */

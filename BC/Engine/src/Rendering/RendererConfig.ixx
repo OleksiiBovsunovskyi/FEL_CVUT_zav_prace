@@ -26,8 +26,6 @@ export constexpr vk::ImageLayout DEPTH_PYRAMID_LAYOUT = vk::ImageLayout::eGenera
 
 // Buffer accesses.
 
-export constexpr ResourceAccess TRANSFER_WRITE{vk::PipelineStageFlagBits2::eAllTransfer,
-                                               vk::AccessFlagBits2::eTransferWrite};
 export constexpr ResourceAccess COMPUTE_SCATTER_WRITE{
     vk::PipelineStageFlagBits2::eComputeShader,
     vk::AccessFlagBits2::eShaderStorageWrite};
@@ -42,6 +40,13 @@ export constexpr ResourceAccess MESH_SHADER_READ{
     vk::AccessFlagBits2::eShaderStorageRead};
 export constexpr ResourceAccess INDIRECT_READ{vk::PipelineStageFlagBits2::eDrawIndirect,
                                               vk::AccessFlagBits2::eIndirectCommandRead};
+/// GPUFrameData.
+export constexpr ResourceAccess FRAME_DATA_READ{
+    vk::PipelineStageFlagBits2::eComputeShader |
+        vk::PipelineStageFlagBits2::eTaskShaderEXT |
+        vk::PipelineStageFlagBits2::eMeshShaderEXT |
+        vk::PipelineStageFlagBits2::eFragmentShader,
+    vk::AccessFlagBits2::eShaderStorageRead};
 
 // Image accesses.
 

@@ -212,17 +212,6 @@ bool AllocatedBuffer<Placement>::init(VulkanContext& ctx, vk::DeviceSize capacit
         }
     }
 
-    /* Without BAR space VMA hands back host memory, and shader reads of it then
-     * cross PCIe. */
-    if constexpr (Placement::warnIfHost) {
-        const vk::MemoryPropertyFlags properties =
-            allocator_.getAllocationMemoryProperties(allocation_);
-        if (!(properties & vk::MemoryPropertyFlagBits::eDeviceLocal))
-            logError("AllocatedBuffer: " + name +
-                     " requested device-local mapped memory and received host "
-                     "memory; shader reads of it cross PCIe");
-    }
-
     if (usage & vk::BufferUsageFlagBits::eShaderDeviceAddress) {
         vk::BufferDeviceAddressInfo addressInfo{};
         addressInfo.buffer = buffer_;
