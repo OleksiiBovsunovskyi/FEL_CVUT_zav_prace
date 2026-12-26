@@ -2,7 +2,10 @@ module;
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <typeindex>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -29,11 +32,17 @@ public:
      */
     struct Handlers {
         /**
-         * Reflected Objects with their property values:
-         * {"objects":[{"slot","generation","name","type","properties":[{"name","kind","value","enumerators"?}],
-         *              "functions":[{"name","result"?}]}]}
+         * Reflected Objects and their types:
+         * {"revision","types":[{"name","functions":[{"name","result"?}]}],
+         *  "objects":[{"slot","generation","name","type"}]}
          */
-        std::function<void(const std::string& json)> onSnapshot;
+        std::function<void(const std::string& json)> onObjects;
+        /**
+         * Property values of one Object:
+         * {"slot","generation","properties":[{"name","kind","value","enumerators"?}]}
+         * A Vec3 value is [x,y,z]; a Quat value is [x,y,z,w].
+         */
+        std::function<void(const std::string& json)> onProperties;
         /**
          * Result of an editor function call:
          * {"function","type","fields":[{"name","kind","value"}]}; {"function"} for void; {"function","error"} on failure.
@@ -46,8 +55,15 @@ public:
     EditorChannel(const EditorChannel&)            = delete;
     EditorChannel& operator=(const EditorChannel&) = delete;
 
-    /// Requests a snapshot of every reflected Object, delivered to Handlers::onSnapshot.
-    void requestSnapshot();
+    /**
+     * Requests the reflected Objects.
+     * @param known revision of the last delivered Objects, 0 for none
+     * @note Nothing is delivered if known revisions are latest.
+     */
+    void requestObjects(ObjectsRevision known);
+
+    /// Requests the property values of object, delivered to Handlers::onProperties.
+    void requestProperties(ObjectHandle object);
 
     /**
      * @param object Object to change
@@ -67,14 +83,14 @@ public:
     void requestRename(ObjectHandle object, std::string name);
 
     /**
-     * Applies the requests made since the last call, in order.
+     * Applies the changes, calls and renames requested since the last call, in order.
+     * Then delivers the requested Objects and properties, each once.
      * @param scene Scene the request handles refer to
      * @note May be called only on the thread owning scene, outside Scene::tick() and Scene::input().
      */
     void applyPending(Scene& scene);
 
 private:
-    struct SnapshotRequest {};
     struct SetPropertyRequest {
         ObjectHandle  object;
         std::string   property;
@@ -89,16 +105,29 @@ private:
         ObjectHandle object;
         std::string  name;
     };
-    using Request = std::variant<SnapshotRequest, SetPropertyRequest, CallRequest, RenameRequest>;
+    using Request = std::variant<SetPropertyRequest, CallRequest, RenameRequest>;
+
+    struct PendingRequests {
+        std::vector<Request>           edits;
+        std::optional<ObjectsRevision> knownObjects;
+        /// Without duplicates.
+        std::vector<ObjectHandle>      properties;
+    };
 
     void addRequest(Request request);
-    void apply(Scene& scene, const SnapshotRequest& request) const;
     void apply(Scene& scene, const SetPropertyRequest& request) const;
     void apply(Scene& scene, const CallRequest& request) const;
     void apply(Scene& scene, const RenameRequest& request) const;
 
-    Handlers handlers_;
+    /// Names the unnamed reflected Objects after their type, then delivers every reflected Object.
+    void sendObjects(Scene& scene);
+    void sendProperties(const Scene& scene, ObjectHandle handle) const;
+    /// Logs, once per type, that Objects of that type are missing from the editor.
+    void reportUnreflected(const Object& object);
 
-    std::mutex           mutex_;
-    std::vector<Request> pending_;
+    Handlers                            handlers_;
+    std::unordered_set<std::type_index> reportedTypes_;
+
+    std::mutex      mutex_;
+    PendingRequests pending_;
 };

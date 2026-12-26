@@ -197,7 +197,8 @@ public sealed class RendererView : Control
                 OnPresent,
                 OnNativeError,
                 OnRendererStateUpdated,
-                OnEditorSnapshot,
+                OnEditorObjects,
+                OnEditorProperties,
                 OnEditorCallResult);
             _editor = new EditorClient(_renderer);
             EditorAvailable?.Invoke(_editor);
@@ -395,13 +396,23 @@ public sealed class RendererView : Control
         Dispatcher.UIThread.Post(InvalidateVisual);
     }
 
-    private void OnEditorSnapshot(string json)
+    private void OnEditorObjects(string json)
     {
         if (_detaching) return;
         Dispatcher.UIThread.Post(() =>
         {
             if (_detaching) return;
-            _editor?.ReceiveSnapshotJson(json);
+            _editor?.ReceiveObjectsJson(json);
+        });
+    }
+
+    private void OnEditorProperties(string json)
+    {
+        if (_detaching) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_detaching) return;
+            _editor?.ReceivePropertiesJson(json);
         });
     }
 

@@ -39,7 +39,8 @@ struct EngineHostCallbacks {
 /// Host callbacks of EditorChannel::Handlers, as C function pointers.
 struct EditorHostCallbacks {
     void* userData;
-    void (*onSnapshot)(void* userData, const char* json);
+    void (*onObjects)(void* userData, const char* json);
+    void (*onProperties)(void* userData, const char* json);
     void (*onCallResult)(void* userData, EditorRequestId requestId, const char* json);
 };
 
@@ -63,7 +64,9 @@ PresentationBridge::Handlers toHandlers(const EngineHostCallbacks& c) {
 EditorChannel::Handlers toHandlers(const EditorHostCallbacks& c) {
     void* const             userData = c.userData;
     EditorChannel::Handlers handlers;
-    if (c.onSnapshot) handlers.onSnapshot = [=](const std::string& json) { c.onSnapshot(userData, json.c_str()); };
+    if (c.onObjects) handlers.onObjects = [=](const std::string& json) { c.onObjects(userData, json.c_str()); };
+    if (c.onProperties)
+        handlers.onProperties = [=](const std::string& json) { c.onProperties(userData, json.c_str()); };
     if (c.onCallResult)
         handlers.onCallResult = [=](EditorRequestId requestId, const std::string& json) {
             c.onCallResult(userData, requestId, json.c_str());

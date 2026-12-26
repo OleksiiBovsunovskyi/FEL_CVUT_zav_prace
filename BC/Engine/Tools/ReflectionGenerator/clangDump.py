@@ -79,7 +79,7 @@ class DumpNode:
 _QUOTED = re.compile(r"'([^']*)'")
 _DOUBLE_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _TREE_PREFIX = re.compile(r"^[| `-]*")
-_ADDRESS = re.compile(r"^0x[0-9a-f]+\s*")
+_ADDRESSES = re.compile(r"^0x[0-9a-f]+\s*(?:(?:parent|prev) 0x[0-9a-f]+\s*)*")
 _LOCATION = re.compile(r"^(<invalid sloc>|col:\d+|line:\d+:\d+|\S+:\d+:\d+)(?:\s+|$)")
 
 
@@ -90,11 +90,11 @@ def treeDepth(line: str) -> int:
     return len(_TREE_PREFIX.match(line).group(0)) // 2  # type: ignore[union-attr]
 
 
-def withoutAddress(text: str) -> str:
+def withoutAddresses(text: str) -> str:
     """
-    `0x1aeb32258e8 <...>` -> `<...>`.
+    `0x1aeb32258e8 <...>` and `0x1aeb32258e8 parent 0x1aeb3220010 prev 0x1aeb3221230 <...>` -> `<...>`.
     """
-    return _ADDRESS.sub("", text, count=1)
+    return _ADDRESSES.sub("", text, count=1)
 
 
 def leadingLocation(text: str) -> tuple[str | None, str]:
@@ -167,7 +167,7 @@ def parseDump(lines: list[str]) -> DumpNode | None:
             continue
         depth = treeDepth(line)
         kind, _, rest = line[_TREE_PREFIX.match(line).end():].partition(" ")  # type: ignore[union-attr]
-        rangeTokens, rest = leadingRange(withoutAddress(rest))
+        rangeTokens, rest = leadingRange(withoutAddresses(rest))
         position = None
         for token in rangeTokens:
             resolved = tracker.resolve(token)

@@ -1,7 +1,7 @@
 namespace AppView.Editor.Model;
 
 /// <summary>
-/// Calls one editor function, by name, on the first snapshot object that has it.
+/// Calls one editor function, by name, on the first engine object that has it.
 /// Keeps at most one call in flight; <see cref="Poll"/> does nothing while a reply is pending.
 /// </summary>
 public sealed class EditorFunctionPoller : IDisposable
@@ -17,9 +17,10 @@ public sealed class EditorFunctionPoller : IDisposable
     {
         _client = client;
         _function = function;
-        _client.SnapshotReceived += FindTarget;
+        _client.ObjectsReceived += FindTarget;
         _client.CallResultReceived += OnCallResult;
-        _client.RequestSnapshot();
+        FindTarget(_client.Objects);
+        _client.RequestObjects();
     }
 
     /// <summary>Raised on the UI thread with each successful reply.</summary>
@@ -34,14 +35,17 @@ public sealed class EditorFunctionPoller : IDisposable
 
     public void Dispose()
     {
-        _client.SnapshotReceived -= FindTarget;
+        _client.ObjectsReceived -= FindTarget;
         _client.CallResultReceived -= OnCallResult;
     }
 
-    private void FindTarget(EditorSnapshot snapshot)
+    private void FindTarget(EditorObjectList list)
     {
-        _target = snapshot.Objects
-            .FirstOrDefault(o => o.Functions.Any(f => f.Name == _function))?.Handle;
+        HashSet<string> types = list.Types
+            .Where(t => t.Functions.Any(f => f.Name == _function))
+            .Select(t => t.Name)
+            .ToHashSet();
+        _target = types.Count == 0 ? null : list.Objects.FirstOrDefault(o => types.Contains(o.Type))?.Handle;
     }
 
     private void OnCallResult(EditorRequestId id, EditorCallResult result)
@@ -50,8 +54,7 @@ public sealed class EditorFunctionPoller : IDisposable
         _pending = null;
         if (result.Error is not null)
         {
-            _target = null;
-            _client.RequestSnapshot();
+            _client.RequestObjects();
             return;
         }
         ResultReceived?.Invoke(result);

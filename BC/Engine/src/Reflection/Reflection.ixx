@@ -1,4 +1,5 @@
 module;
+#include <cmath>
 #include <concepts>
 #include <cstdint>
 #include <optional>
@@ -11,6 +12,9 @@ module;
 #include <variant>
 #include <vector>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
 export module Reflection;
 export import VkScene;
 
@@ -21,16 +25,18 @@ export struct EnumValue {
 };
 
 /// Value of a property.
-export using PropertyValue = std::variant<bool, int32_t, float, EnumValue>;
+export using PropertyValue = std::variant<bool, int32_t, float, EnumValue, glm::vec3, glm::quat>;
 
 /// C++ types a property can have.
 export template <class T>
 concept PropertyType =  std::same_as<T, bool> ||
                         std::same_as<T, int32_t> ||
                         std::same_as<T, float> ||
+                        std::same_as<T, glm::vec3> ||
+                        std::same_as<T, glm::quat> ||
                         std::is_enum_v<T>;
 
-export enum class PropertyKind : uint8_t { Bool, Int, Float, Enum };
+export enum class PropertyKind : uint8_t { Bool, Int, Float, Enum, Vec3, Quat };
 
 export struct Enumerator {
     std::string_view name;
@@ -68,8 +74,10 @@ export struct ObjectProperty {
     PropertyInfo info;
     /// Getter for the property
     PropertyValue (*get)(const Object& object) = nullptr;
-    /// Setter for the property
-    /// @return false when value holds a different kind than the property.
+    /**
+     * Sets the property, then calls its change callback.
+     * @return false when fromPropertyValue() rejects value; the property is unchanged then
+     */
     bool (*set)(Object& object, const PropertyValue& value) = nullptr;
 };
 
@@ -147,6 +155,8 @@ consteval PropertyKind propertyKindOf() {
     if constexpr (std::same_as<T, bool>) return PropertyKind::Bool;
     else if constexpr (std::same_as<T, int32_t>) return PropertyKind::Int;
     else if constexpr (std::same_as<T, float>) return PropertyKind::Float;
+    else if constexpr (std::same_as<T, glm::vec3>) return PropertyKind::Vec3;
+    else if constexpr (std::same_as<T, glm::quat>) return PropertyKind::Quat;
     else return PropertyKind::Enum;
 }
 
@@ -156,12 +166,20 @@ PropertyValue toPropertyValue(T value) {
     else return value;
 }
 
-/// @return the value as T, or nullopt when value holds a different kind.
+/**
+ * Quaternions are returned with unit length.
+ * @return the value as T, or nullopt when value holds a different kind or a quaternion of zero or non-finite length
+ */
 export template <PropertyType T>
 std::optional<T> fromPropertyValue(const PropertyValue& value) {
     if constexpr (std::is_enum_v<T>) {
         if (const auto* enumerator = std::get_if<EnumValue>(&value))
             return static_cast<T>(enumerator->value);
+    } else if constexpr (std::same_as<T, glm::quat>) {
+        if (const auto* rotation = std::get_if<glm::quat>(&value)) {
+            const float length = glm::length(*rotation);
+            if (length > 0.0f && std::isfinite(length)) return *rotation / length;
+        }
     } else {
         if (const auto* typed = std::get_if<T>(&value)) return *typed;
     }
@@ -180,7 +198,6 @@ template <class>
 struct MemberFunctionTraits;
 template <class C, class R>
 struct MemberFunctionTraits<R (C::*)()> {
-    using Class  = C;
     using Result = R;
 };
 template <class C, class R>
@@ -232,27 +249,33 @@ struct MemberPath<Member, Next, Rest...> {
 export template <class Path>
 PropertyInfo propertyInfo(std::string_view name, std::optional<EnumInfo> enumInfo = std::nullopt) {
     using Type = typename Path::Type;
-    static_assert(PropertyType<Type>, "property types are bool, int, float and enums");
+    static_assert(PropertyType<Type>, "property types are bool, int, float, glm::vec3, glm::quat and enums");
     return {name, propertyKindOf<Type>(), std::move(enumInfo)};
 }
 
 /**
- * Property read and written on an Object through the member Path names.
+ * Property read and written on an ObjectType through the member Path names.
+ * OnChanged is the member function called after a write, or nullptr.
  * @param name property name
  * @param enumInfo enumerators, for an enum Path::Type only
  */
-export template <class Path>
+export template <std::derived_from<Object> ObjectType, class Path, auto OnChanged = nullptr>
 ObjectProperty objectProperty(std::string_view name, std::optional<EnumInfo> enumInfo = std::nullopt) {
-    using Class = typename Path::Class;
-    using Type  = typename Path::Type;
-    static_assert(std::derived_from<Class, Object>, "object properties are members of an Object child");
+    using Type = typename Path::Type;
+    static_assert(std::derived_from<ObjectType, typename Path::Class>, "object properties are members of the object type");
     return {
         propertyInfo<Path>(name, std::move(enumInfo)),
-        [](const Object& object) { return toPropertyValue(Path::of(static_cast<const Class&>(object))); },
+        [](const Object& object) { return toPropertyValue(Path::of(static_cast<const ObjectType&>(object))); },
         [](Object& object, const PropertyValue& value) {
             const std::optional<Type> typed = fromPropertyValue<Type>(value);
             if (!typed) return false;
-            Path::of(static_cast<Class&>(object)) = *typed;
+            auto& owner     = static_cast<ObjectType&>(object);
+            Path::of(owner) = *typed;
+            if constexpr (!std::is_null_pointer_v<decltype(OnChanged)>) {
+                static_assert(std::is_invocable_v<decltype(OnChanged), ObjectType&>,
+                              "a change callback is a member function without parameters");
+                (owner.*OnChanged)();
+            }
             return true;
         },
     };
@@ -264,28 +287,24 @@ std::vector<PropertyValue> fieldValues(const Struct& value) {
     return {toPropertyValue(Paths::of(value))...};
 }
 
-/// Editor function returning void.
-export template <auto Function>
+/// Editor function of ObjectType returning void.
+export template <std::derived_from<Object> ObjectType, auto Function>
     requires std::is_void_v<typename MemberFunctionTraits<decltype(Function)>::Result>
 ObjectFunction objectFunction(std::string_view name) {
-    using Class = typename MemberFunctionTraits<decltype(Function)>::Class;
-    static_assert(std::derived_from<Class, Object>, "editor functions are members of an Object child");
     return {name, nullptr, [](Object& object) {
-                (static_cast<Class&>(object).*Function)();
+                (static_cast<ObjectType&>(object).*Function)();
                 return std::vector<PropertyValue>{};
             }};
 }
 
 /**
- * Editor function returning a reflected value struct.
+ * Editor function of ObjectType returning a reflected value struct.
  * Fields converts the returned struct to its field values.
  * @param name function name
  * @param result info of the returned struct
  */
-export template <auto Function, auto Fields>
+export template <std::derived_from<Object> ObjectType, auto Function, auto Fields>
 ObjectFunction objectFunction(std::string_view name, const StructInfo& result) {
-    using Class = typename MemberFunctionTraits<decltype(Function)>::Class;
-    static_assert(std::derived_from<Class, Object>, "editor functions are members of an Object child");
     return {name, &result,
-            [](Object& object) { return Fields((static_cast<Class&>(object).*Function)()); }};
+            [](Object& object) { return Fields((static_cast<ObjectType&>(object).*Function)()); }};
 }

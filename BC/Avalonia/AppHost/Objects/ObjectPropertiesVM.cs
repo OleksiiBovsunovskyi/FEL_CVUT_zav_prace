@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using AppView.Editor.Model;
 using AppView.Editor.ViewModels;
 
@@ -6,7 +5,7 @@ namespace AppHost.Objects;
 
 /// <summary>
 /// Name, type, properties and functions of the object picked with <see cref="Show"/>.
-/// Collections are rebuilt when the shown object changes and updated in place on each snapshot.
+/// Collections are rebuilt when the shown object changes and updated in place on each engine reply.
 /// </summary>
 public sealed class ObjectPropertiesVM : ViewModelBase, IDisposable
 {
@@ -18,23 +17,23 @@ public sealed class ObjectPropertiesVM : ViewModelBase, IDisposable
     private string _typeName = "";
 
     /// <param name="client">channel the shown object's writes and calls go through</param>
-    /// <param name="objects">snapshots the shown object's state is read from</param>
+    /// <param name="objects">list the shown object's name and type are read from</param>
     public ObjectPropertiesVM(EditorClient client, ObjectsModel objects)
     {
         _client = client;
         _objects = objects;
     }
 
-    /// <summary>True while the shown object is present in the latest snapshot.</summary>
+    /// <summary>True while the shown object is present in the latest object list.</summary>
     public bool HasObject { get => _hasObject; private set => SetField(ref _hasObject, value); }
 
     public string Name { get => _name; private set => SetField(ref _name, value); }
 
     public string TypeName { get => _typeName; private set => SetField(ref _typeName, value); }
 
-    public ObservableCollection<PropertyVM> Properties { get; } = [];
+    public ReconcilableCollection<PropertyVM> Properties { get; } = [];
 
-    public ObservableCollection<FunctionVM> Functions { get; } = [];
+    public ReconcilableCollection<FunctionVM> Functions { get; } = [];
 
     /// <param name="handle">object to show, null to show nothing</param>
     public void Show(ObjectHandle? handle)
@@ -75,8 +74,8 @@ public sealed class ObjectPropertiesVM : ViewModelBase, IDisposable
             return;
         }
 
-        var properties = new List<PropertyVM>(source.Properties.Count);
-        foreach (EditorProperty property in source.Properties)
+        var properties = new List<PropertyVM>(_model.Properties.Count);
+        foreach (EditorProperty property in _model.Properties)
         {
             PropertyVM? viewModel = Properties.FirstOrDefault(p => p.Name == property.Name && p.Kind == property.Kind)
                                     ?? PropertyVM.Create(_model, property);
@@ -86,8 +85,9 @@ public sealed class ObjectPropertiesVM : ViewModelBase, IDisposable
         }
         Properties.Reconcile(properties);
 
-        var functions = new List<FunctionVM>(source.Functions.Count);
-        foreach (EditorFunction function in source.Functions)
+        IReadOnlyList<EditorFunction> sourceFunctions = _model.Functions;
+        var functions = new List<FunctionVM>(sourceFunctions.Count);
+        foreach (EditorFunction function in sourceFunctions)
             functions.Add(Functions.FirstOrDefault(f => f.Name == function.Name) ?? new FunctionVM(_model, function.Name));
         Functions.Reconcile(functions);
     }

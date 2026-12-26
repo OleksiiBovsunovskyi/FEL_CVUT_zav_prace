@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using AppView.Editor.Model;
 
@@ -22,7 +23,8 @@ internal sealed class NativeRenderer : IDisposable
     private IntPtr _editor;
 
     // Pinned delegate references kept alive for the lifetime of the native worker thread.
-    private readonly EditorSnapshotCallback _onEditorSnapshot;
+    private readonly EditorJsonCallback _onEditorObjects;
+    private readonly EditorJsonCallback _onEditorProperties;
     private readonly EditorCallResultCallback _onEditorCallResult;
     private readonly TargetsCreatedCallback _onTargetsCreated;
     private readonly TargetsDestroyedCallback _onTargetsDestroyed;
@@ -46,10 +48,12 @@ internal sealed class NativeRenderer : IDisposable
         Action<uint> onPresent,
         Action<string> onError,
         Action<string> onRendererStateUpdated,
-        Action<string> onEditorSnapshot,
+        Action<string> onEditorObjects,
+        Action<string> onEditorProperties,
         Action<EditorRequestId, string> onEditorCallResult)
     {
-        _onEditorSnapshot = (_, jsonPtr) => onEditorSnapshot(Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
+        _onEditorObjects = (_, jsonPtr) => onEditorObjects(Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
+        _onEditorProperties = (_, jsonPtr) => onEditorProperties(Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
         _onEditorCallResult = (_, id, jsonPtr) =>
             onEditorCallResult(id, Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
         _onTargetsCreated = (_, targetsPtr) =>
@@ -99,7 +103,8 @@ internal sealed class NativeRenderer : IDisposable
                     EditorCallbacks = new EditorHostCallbacks
                     {
                         UserData = IntPtr.Zero,
-                        OnSnapshot = Marshal.GetFunctionPointerForDelegate(_onEditorSnapshot),
+                        OnObjects = Marshal.GetFunctionPointerForDelegate(_onEditorObjects),
+                        OnProperties = Marshal.GetFunctionPointerForDelegate(_onEditorProperties),
                         OnCallResult = Marshal.GetFunctionPointerForDelegate(_onEditorCallResult),
                     }
                 };
@@ -155,10 +160,16 @@ internal sealed class NativeRenderer : IDisposable
         if (bridge != IntPtr.Zero) MouseWheel(bridge, notches);
     }
 
-    public void EditorRequestSnapshot()
+    public void EditorRequestObjects(ObjectsRevision known)
     {
         IntPtr editor = _editor;
-        if (editor != IntPtr.Zero) EditorRequestSnapshot(editor);
+        if (editor != IntPtr.Zero) EditorRequestObjects(editor, known);
+    }
+
+    public void EditorRequestProperties(ObjectHandle obj)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorRequestProperties(editor, obj);
     }
 
     public void EditorSetBool(ObjectHandle obj, string property, bool value)
@@ -185,6 +196,18 @@ internal sealed class NativeRenderer : IDisposable
         if (editor != IntPtr.Zero) EditorSetEnum(editor, obj, property, value);
     }
 
+    public void EditorSetVec3(ObjectHandle obj, string property, Vector3 value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetVec3(editor, obj, property, value.X, value.Y, value.Z);
+    }
+
+    public void EditorSetQuat(ObjectHandle obj, string property, Quaternion value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetQuat(editor, obj, property, value.X, value.Y, value.Z, value.W);
+    }
+
     public void EditorCall(ObjectHandle obj, string function, EditorRequestId id)
     {
         IntPtr editor = _editor;
@@ -209,7 +232,7 @@ internal sealed class NativeRenderer : IDisposable
     public static string LastError() => Marshal.PtrToStringUTF8(LastErrorPtr()) ?? "unknown error";
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void EditorSnapshotCallback(IntPtr userData, IntPtr json);
+    private delegate void EditorJsonCallback(IntPtr userData, IntPtr json);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void EditorCallResultCallback(IntPtr userData, EditorRequestId id, IntPtr json);
@@ -263,7 +286,8 @@ internal sealed class NativeRenderer : IDisposable
     private struct EditorHostCallbacks
     {
         public IntPtr UserData;
-        public IntPtr OnSnapshot;
+        public IntPtr OnObjects;
+        public IntPtr OnProperties;
         public IntPtr OnCallResult;
     }
 
@@ -308,8 +332,11 @@ internal sealed class NativeRenderer : IDisposable
     [DllImport(Library, EntryPoint = "engine_mouse_wheel", CallingConvention = CallingConvention.Cdecl)]
     private static extern void MouseWheel(IntPtr bridge, float notches);
 
-    [DllImport(Library, EntryPoint = "editor_request_snapshot", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void EditorRequestSnapshot(IntPtr editor);
+    [DllImport(Library, EntryPoint = "editor_request_objects", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorRequestObjects(IntPtr editor, ObjectsRevision known);
+
+    [DllImport(Library, EntryPoint = "editor_request_properties", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorRequestProperties(IntPtr editor, ObjectHandle obj);
 
     [DllImport(Library, EntryPoint = "editor_set_bool", CallingConvention = CallingConvention.Cdecl)]
     private static extern void EditorSetBool(
@@ -326,6 +353,16 @@ internal sealed class NativeRenderer : IDisposable
     [DllImport(Library, EntryPoint = "editor_set_enum", CallingConvention = CallingConvention.Cdecl)]
     private static extern void EditorSetEnum(
         IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property, long value);
+
+    [DllImport(Library, EntryPoint = "editor_set_vec3", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetVec3(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property,
+        float x, float y, float z);
+
+    [DllImport(Library, EntryPoint = "editor_set_quat", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetQuat(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property,
+        float x, float y, float z, float w);
 
     [DllImport(Library, EntryPoint = "editor_call", CallingConvention = CallingConvention.Cdecl)]
     private static extern void EditorCall(

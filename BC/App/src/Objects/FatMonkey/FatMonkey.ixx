@@ -10,12 +10,6 @@ export module FatMonkey;
 export import VkScene;
 import RenderComponent;
 
-export struct CLASS() Location {
-    PROPERTY() float x;
-    PROPERTY() float y;
-    PROPERTY() float z;
-};
-
 export class CLASS() FatMonkey : public Object {
 public:
     /// @param mesh mesh the monkey renders
@@ -31,12 +25,6 @@ public:
         transform.rotation  = glm::normalize(
             glm::angleAxis(glm::radians(60.0f) * deltaSeconds, glm::vec3{0.0f, 0.0f, 1.0f}) *
             transform.rotation);
-        transform.position.x = location.x;
-        transform.position.y = location.y;
-        transform.position.z = location.z;
         setTransform(transform);
-
     }
-    PROPERTY() Location location;
-
 };

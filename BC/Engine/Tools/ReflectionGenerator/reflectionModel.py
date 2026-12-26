@@ -4,6 +4,9 @@ CLASS() types found in the source roots, as registrationWriter turns them into r
 
 from typing import Literal, TypedDict
 
+# Declared in ReflectionMacros.h; a friend of the classes with reflected members that are not public.
+ACCESS_TYPE: str = "ReflectionAccess"
+
 
 class EnumeratorModel(TypedDict):
     name: str
@@ -22,10 +25,12 @@ class MemberModel(TypedDict):
 
 
 class PropertyModel(TypedDict):
-    # Member names of path joined by '.'
+    # Name shown in the editor: names of the path's members without trailing underscore, joined by '.'
     name: str
-    kind: Literal["Bool", "Int", "Float", "Enum"]
+    kind: Literal["Bool", "Int", "Float", "Enum", "Vec3", "Quat"]
     enum: EnumModel | None
+    # Member function called after the editor changes the property
+    onChanged: MemberModel | None
     # Members from the reflected type down to the value; one per level of CLASS() struct field passed through
     path: list[MemberModel]
 
@@ -38,6 +43,8 @@ class StructModel(TypedDict):
 
 
 class FunctionModel(TypedDict):
+    # Full name of the type declaring the function
+    owner: str
     name: str
     # Full name of the returned CLASS() value struct; None for void
     resultStruct: str | None
@@ -51,5 +58,7 @@ class ObjectTypeModel(TypedDict):
 
 
 class ReflectionModel(TypedDict):
+    # Every module declaring a CLASS() type, sorted
+    modules: list[str]
     structs: list[StructModel]
     objectTypes: list[ObjectTypeModel]

@@ -7,6 +7,13 @@ namespace AppView.Editor.Model;
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct ObjectHandle(uint Slot, uint Generation);
 
+/// <summary>
+/// Version of the engine's object list, 0 for the empty list a client starts with.
+/// Layout matches ObjectsRevision in the native editor ABI.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct ObjectsRevision(ulong Value);
+
 /// <summary>Identifies one editor_call; layout matches EditorRequestId in the native editor ABI.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct EditorRequestId(ulong Value);
@@ -18,6 +25,10 @@ public enum EditorValueKind
     Int,
     Float,
     Enum,
+    /// <summary>JSON array [x,y,z].</summary>
+    Vec3,
+    /// <summary>JSON array [x,y,z,w].</summary>
+    Quat,
 }
 
 public sealed record EditorEnumerator(string Name, long Value);
@@ -36,21 +47,40 @@ public sealed record EditorFunction
     public string? Result { get; init; }
 }
 
+/// <summary>Reflected object type with the editor functions of its objects.</summary>
+public sealed record EditorObjectType
+{
+    public string Name { get; init; } = "";
+    public IReadOnlyList<EditorFunction> Functions { get; init; } = [];
+}
+
 public sealed record EditorObject
 {
     public uint Slot { get; init; }
     public uint Generation { get; init; }
     public string Name { get; init; } = "";
+    /// <summary>Name of an <see cref="EditorObjectType"/>.</summary>
     public string Type { get; init; } = "";
-    public IReadOnlyList<EditorProperty> Properties { get; init; } = [];
-    public IReadOnlyList<EditorFunction> Functions { get; init; } = [];
 
     public ObjectHandle Handle => new(Slot, Generation);
 }
 
-public sealed record EditorSnapshot
+/// <summary>Every reflected object of the engine at one revision.</summary>
+public sealed record EditorObjectList
 {
+    public ulong Revision { get; init; }
+    public IReadOnlyList<EditorObjectType> Types { get; init; } = [];
     public IReadOnlyList<EditorObject> Objects { get; init; } = [];
+}
+
+/// <summary>Property values of one object.</summary>
+public sealed record EditorObjectProperties
+{
+    public uint Slot { get; init; }
+    public uint Generation { get; init; }
+    public IReadOnlyList<EditorProperty> Properties { get; init; } = [];
+
+    public ObjectHandle Handle => new(Slot, Generation);
 }
 
 public sealed record EditorField

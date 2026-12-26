@@ -21,6 +21,7 @@ ObjectHandle Scene::storeObject(std::unique_ptr<Object> object) {
 
     slots_[slot].object = std::move(object);
     ++liveObjectCount_;
+    ++objectsRevision_.value;
     return {slot, slots_[slot].generation};
 }
 
@@ -58,6 +59,7 @@ void Scene::destroyObject(ObjectSlotIndex slot) {
     ++stored.generation;
     freeSlots_.push_back(slot);
     --liveObjectCount_;
+    ++objectsRevision_.value;
 }
 
 void Scene::destroyPendingRemovals() {
@@ -85,6 +87,8 @@ void Scene::clearObjects() {
     liveObjectCount_ = 0;
     names_.clear();
     slotsByName_.clear();
+    nextNameSuffix_.clear();
+    ++objectsRevision_.value;
 }
 
 namespace {
@@ -101,11 +105,12 @@ std::string_view withoutNumberSuffix(std::string_view name) {
 
 } // namespace
 
-std::string Scene::freeName(std::string_view name) const {
+std::string Scene::freeName(std::string_view name) {
     if (!slotsByName_.contains(name)) return std::string(name);
     const std::string base(withoutNumberSuffix(name));
-    for (uint32_t suffix = 1;; ++suffix) {
-        std::string candidate = base + "_" + std::to_string(suffix);
+    uint32_t&         suffix = nextNameSuffix_.try_emplace(base, 1).first->second;
+    while (true) {
+        std::string candidate = base + "_" + std::to_string(suffix++);
         if (!slotsByName_.contains(candidate)) return candidate;
     }
 }
@@ -121,6 +126,7 @@ std::string_view Scene::setObjectName(ObjectHandle handle, std::string_view name
     if (!getObject(handle)) return {};
     if (getObjectName(handle) == name) return getObjectName(handle);
 
+    ++objectsRevision_.value;
     forgetName(handle.slot);
     if (name.empty()) return {};
     std::string stored = freeName(name);

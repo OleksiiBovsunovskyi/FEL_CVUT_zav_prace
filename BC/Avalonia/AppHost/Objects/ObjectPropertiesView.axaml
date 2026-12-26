@@ -43,6 +43,17 @@
             <DataTemplate DataType="objects:FloatPropertyVM">
               <numeric:NumericVariableField Value="{Binding Value}" FormatString="0.###" Increment="0.1" MinWidth="120" />
             </DataTemplate>
+            <!-- Vector properties, and rotations in degrees -->
+            <DataTemplate DataType="objects:VectorPropertyVM">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="X" VerticalAlignment="Center" />
+                <numeric:NumericVariableField Value="{Binding X}" FormatString="0.###" Increment="0.1" MinWidth="60" />
+                <TextBlock Text="Y" VerticalAlignment="Center" />
+                <numeric:NumericVariableField Value="{Binding Y}" FormatString="0.###" Increment="0.1" MinWidth="60" />
+                <TextBlock Text="Z" VerticalAlignment="Center" />
+                <numeric:NumericVariableField Value="{Binding Z}" FormatString="0.###" Increment="0.1" MinWidth="60" />
+              </StackPanel>
+            </DataTemplate>
             <!-- Enum properties -->
             <DataTemplate DataType="objects:EnumPropertyVM">
               <ComboBox ItemsSource="{Binding Enumerators}" SelectedItem="{Binding Selected}" MinWidth="120">

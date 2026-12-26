@@ -1,6 +1,8 @@
 module;
 #include <glm/glm.hpp>
 
+#include "ReflectionMacros.h"
+
 export module Player;
 
 export import VkScene;
@@ -10,7 +12,7 @@ export import MouseXYComponent;
 /**
 * Player object, owning camera and able to move.
  */
-export class Player : public Object {
+export class CLASS() Player : public Object {
 public:
     /**
      * @param metresPerSecond movement speed.

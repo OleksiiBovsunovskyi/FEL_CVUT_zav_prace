@@ -25,6 +25,16 @@ export import :CameraComponent;
 export import DrawList;
 
 /**
+ * Version of the set of Objects in a Scene and of their names.
+ * A new Scene starts at 0; each added, removed or renamed Object increases it.
+ */
+export struct ObjectsRevision {
+    uint64_t value = 0;
+
+    friend constexpr bool operator==(ObjectsRevision, ObjectsRevision) = default;
+};
+
+/**
  * Everything placed in the world, the list of what wants drawing, and which
  * camera is looking.
  *
@@ -71,7 +81,7 @@ public:
 
     /**
      * Names an Object; names are unique per Scene.
-     * A taken name gets the first free suffix: Lamp, Lamp_1, Lamp_2;
+     * A taken name gets a number suffix no Object holds: Lamp, Lamp_1, Lamp_2;
      * @param handle Object to name
      * @param name requested name; empty removes the Object's name
      * @return the name stored, empty when handle names no live Object
@@ -98,6 +108,7 @@ public:
 
     [[nodiscard]] std::size_t getObjectsCount() const { return liveObjectCount_; }
     [[nodiscard]] bool isEmpty() const { return liveObjectCount_ == 0; }
+    [[nodiscard]] ObjectsRevision getObjectsRevision() const { return objectsRevision_; }
 
     /// What the components registered themselves in.
     [[nodiscard]] DrawList& getDrawList() { return drawList_; }
@@ -163,8 +174,8 @@ private:
     /// Removes the name of the Object in slot, if it has one.
     void forgetName(ObjectSlotIndex slot);
 
-    /// @return name, or name with the first _N suffix no Object holds.
-    [[nodiscard]] std::string freeName(std::string_view name) const;
+    /// @return name, or name with an _N suffix no Object holds.
+    [[nodiscard]] std::string freeName(std::string_view name);
 
     struct NameHash {
         using is_transparent = void;
@@ -176,12 +187,15 @@ private:
     /// Removed during a broadcast, destroyed once it returns.
     std::vector<ObjectHandle>    pendingRemovals_;
     std::size_t                  liveObjectCount_ = 0;
+    ObjectsRevision              objectsRevision_{};
     /// Broadcasts in progress; tick() and input() can nest through a handler.
     uint32_t                     broadcastDepth_  = 0;
 
     /// Names of the named Objects only.
     std::unordered_map<ObjectSlotIndex, std::string> names_;
     std::unordered_map<std::string, ObjectSlotIndex, NameHash, std::equal_to<>> slotsByName_;
+    /// Next suffix to try, by name without its suffix.
+    std::unordered_map<std::string, uint32_t, NameHash, std::equal_to<>> nextNameSuffix_;
 
     CameraComponent* activeCamera_ = nullptr;
 

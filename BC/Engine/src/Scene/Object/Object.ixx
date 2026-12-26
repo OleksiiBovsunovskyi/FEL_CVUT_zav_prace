@@ -7,6 +7,8 @@ module;
 
 #include <glm/glm.hpp>
 
+#include "ReflectionMacros.h"
+
 export module VkScene:Object;
 
 export import :Component;
@@ -37,7 +39,7 @@ export struct ObjectHandle {
  *
  * Owns its transform and its components.
  */
-export class Object : public Transformable, public EventCapable {
+export class CLASS() Object : public Transformable, public EventCapable {
 public:
     Object() = default;
     explicit Object(const Transform& transform) : Transformable(transform) {}

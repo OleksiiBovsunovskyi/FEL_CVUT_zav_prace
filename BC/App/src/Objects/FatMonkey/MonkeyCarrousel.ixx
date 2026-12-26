@@ -7,13 +7,15 @@ module;
 #include <vector>
 #include <glm/glm.hpp>
 
+#include "ReflectionMacros.h"
+
 export module MonkeyCarrousel;
 export import VkScene;
 import FatMonkey;
 import MultiMesh;
 import MathUtil;
 
-export class MonkeyCarrousel : public Object {
+export class CLASS() MonkeyCarrousel : public Object {
 public:
     /**
      * @param spacing distance between neighboring monkeys

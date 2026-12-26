@@ -1,9 +1,29 @@
 module;
+#include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 export module Transform;
+
+
+export [[nodiscard]] glm::quat eulerDegreesToQuaternion(const glm::vec3& degrees) {
+    return glm::quat(glm::radians(degrees));
+}
+export [[nodiscard]] glm::vec3 quaternionToEulerDegrees(const glm::quat& rotation) {
+    constexpr double GIMBAL_LOCK_SINE = 0.9999999;
+
+    const glm::dquat q(rotation);
+    const double     sinY = std::clamp(2.0 * (q.w * q.y - q.z * q.x), -1.0, 1.0);
+    if (std::abs(sinY) > GIMBAL_LOCK_SINE)
+        return glm::vec3(glm::degrees(2.0 * std::atan2(q.x, q.w)), std::copysign(90.0, sinY), 0.0);
+
+    return glm::vec3(glm::degrees(glm::dvec3(
+        std::atan2(2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y)),
+        std::asin(sinY),
+        std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z)))));
+}
 
 /**
  * Placement inside its parent space.

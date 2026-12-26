@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using AppView.Editor.Model;
 using AppView.Editor.ViewModels;
 
@@ -11,7 +10,8 @@ public sealed class ObjectsVM : ViewModelBase, IDisposable
 {
     private readonly ObjectsModel _model;
     private ObjectRowVM? _selected;
-    private bool _applyingSnapshot;
+    private Dictionary<ObjectHandle, ObjectRowVM> _rowsByHandle = [];
+    private bool _applyingObjects;
     private bool _selectionDroppedByList;
 
     public ObjectsVM(ObjectsModel model)
@@ -25,14 +25,14 @@ public sealed class ObjectsVM : ViewModelBase, IDisposable
     public event Action<ObjectHandle?>? SelectionChanged;
 
     /// <summary>One row per object, in engine order.</summary>
-    public ObservableCollection<ObjectRowVM> Rows { get; } = [];
+    public ReconcilableCollection<ObjectRowVM> Rows { get; } = [];
 
     public ObjectRowVM? Selected
     {
         get => _selected;
         set
         {
-            if (_applyingSnapshot)
+            if (_applyingObjects)
             {
                 _selectionDroppedByList |= !ReferenceEquals(value, _selected);
                 return;
@@ -47,19 +47,22 @@ public sealed class ObjectsVM : ViewModelBase, IDisposable
     private void ApplyObjects()
     {
         var desired = new List<ObjectRowVM>(_model.Objects.Count);
+        var rowsByHandle = new Dictionary<ObjectHandle, ObjectRowVM>(_model.Objects.Count);
         foreach (EditorObject source in _model.Objects)
         {
-            ObjectRowVM row = Rows.FirstOrDefault(r => r.Handle == source.Handle) ?? new ObjectRowVM(source.Handle);
+            ObjectRowVM row = _rowsByHandle.GetValueOrDefault(source.Handle) ?? new ObjectRowVM(source.Handle);
             row.Apply(source);
             desired.Add(row);
+            rowsByHandle.Add(source.Handle, row);
         }
+        _rowsByHandle = rowsByHandle;
 
-        _applyingSnapshot = true;
+        _applyingObjects = true;
         _selectionDroppedByList = false;
         try { Rows.Reconcile(desired); }
-        finally { _applyingSnapshot = false; }
+        finally { _applyingObjects = false; }
 
-        ObjectRowVM? kept = _selected is not null && desired.Contains(_selected) ? _selected : null;
+        ObjectRowVM? kept = _selected is not null && rowsByHandle.ContainsKey(_selected.Handle) ? _selected : null;
         if (!ReferenceEquals(kept, _selected)) Selected = kept;
         else if (_selectionDroppedByList) Notify(nameof(Selected));
     }

@@ -4,7 +4,7 @@ using Avalonia.Threading;
 namespace AppHost.Objects;
 
 /// <summary>
-/// Reflected objects from reflection system.
+/// Reflected objects of the engine, checked for changes every <see cref="RefreshInterval"/>.
 /// </summary>
 public sealed class ObjectsModel : IDisposable
 {
@@ -12,39 +12,46 @@ public sealed class ObjectsModel : IDisposable
 
     private readonly EditorClient _client;
     private readonly DispatcherTimer _refreshTimer;
+    private Dictionary<ObjectHandle, EditorObject> _objectsByHandle = [];
 
     /// <param name="client">Client of the editor</param>
     public ObjectsModel(EditorClient client)
     {
         _client = client;
-        _client.SnapshotReceived += ApplySnapshot;
+        _client.ObjectsReceived += ApplyObjects;
         _refreshTimer = new DispatcherTimer { Interval = RefreshInterval };
         _refreshTimer.Tick += (_, _) => Refresh();
         _refreshTimer.Start();
+        ApplyObjects(client.Objects);
         Refresh();
     }
 
-    /// <summary>Raised on the UI thread after object is changed.</summary>
+    /// <summary>Raised on the UI thread after objects are added, removed or renamed.</summary>
     public event Action? Changed;
 
-    /// <summary>Objects of the latest snapshot, in engine order.</summary>
+    /// <summary>Objects of the latest list, in engine order.</summary>
     public IReadOnlyList<EditorObject> Objects { get; private set; } = [];
 
-    /// <returns>the object with this handle in the latest snapshot, null when it is absent</returns>
-    public EditorObject? Find(ObjectHandle handle) => Objects.FirstOrDefault(o => o.Handle == handle);
+    /// <returns>the object with this handle in the latest list, null when it is absent</returns>
+    public EditorObject? Find(ObjectHandle handle) => _objectsByHandle.GetValueOrDefault(handle);
 
-    /// <summary>Queues a snapshot request;.</summary>
-    public void Refresh() => _client.RequestSnapshot();
+    /// <returns>editor functions of the named type, empty when no listed object has that type</returns>
+    public IReadOnlyList<EditorFunction> FunctionsOf(string typeName) =>
+        _client.Objects.Types.FirstOrDefault(t => t.Name == typeName)?.Functions ?? [];
+
+    /// <summary>Queues a request for the object list; answered only when the list changed.</summary>
+    public void Refresh() => _client.RequestObjects();
 
     public void Dispose()
     {
         _refreshTimer.Stop();
-        _client.SnapshotReceived -= ApplySnapshot;
+        _client.ObjectsReceived -= ApplyObjects;
     }
 
-    private void ApplySnapshot(EditorSnapshot snapshot)
+    private void ApplyObjects(EditorObjectList list)
     {
-        Objects = snapshot.Objects;
+        Objects = list.Objects;
+        _objectsByHandle = list.Objects.ToDictionary(o => o.Handle);
         Changed?.Invoke();
     }
 }

@@ -1,14 +1,19 @@
 module;
+#include <algorithm>
 #include <cstdint>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <typeindex>
+#include <typeinfo>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include <glaze/json.hpp>
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 module Editor;
 
@@ -22,8 +27,21 @@ struct glz::meta<EnumValue> {
     static constexpr auto value = &EnumValue::value;
 };
 
-// JSON documents sent to EditorChannel::Handlers; glaze writes each field under its own name and skips empty optionals.
-// glaze reflects only types with linkage.
+template <>
+struct glz::meta<ObjectsRevision> {
+    static constexpr auto value = &ObjectsRevision::value;
+};
+
+template <>
+struct glz::meta<glm::vec3> {
+    static constexpr auto value = glz::array(&glm::vec3::x, &glm::vec3::y, &glm::vec3::z);
+};
+
+template <>
+struct glz::meta<glm::quat> {
+    static constexpr auto value = glz::array(&glm::quat::x, &glm::quat::y, &glm::quat::z, &glm::quat::w);
+};
+
 
 /// Property or struct field.
 struct PropertyJson {
@@ -40,17 +58,29 @@ struct FunctionJson {
     std::optional<std::string_view> result;
 };
 
-struct ObjectJson {
-    ObjectSlotIndex           slot = 0;
-    uint32_t                  generation = 0;
+struct ObjectTypeJson {
     std::string_view          name;
-    std::string_view          type;
-    std::vector<PropertyJson> properties;
     std::vector<FunctionJson> functions;
 };
 
-struct SnapshotJson {
-    std::vector<ObjectJson> objects;
+struct ObjectJson {
+    ObjectSlotIndex  slot = 0;
+    uint32_t         generation = 0;
+    std::string_view name;
+    std::string_view type;
+};
+
+struct ObjectListJson {
+    ObjectsRevision             revision;
+    /// Types of objects, without duplicates.
+    std::vector<ObjectTypeJson> types;
+    std::vector<ObjectJson>     objects;
+};
+
+struct ObjectPropertiesJson {
+    ObjectSlotIndex           slot = 0;
+    uint32_t                  generation = 0;
+    std::vector<PropertyJson> properties;
 };
 
 /**
@@ -73,6 +103,8 @@ std::string_view kindName(PropertyKind kind) {
         case PropertyKind::Int: return "Int";
         case PropertyKind::Float: return "Float";
         case PropertyKind::Enum: return "Enum";
+        case PropertyKind::Vec3: return "Vec3";
+        case PropertyKind::Quat: return "Quat";
     }
     return "InvalidKind";
 }
@@ -81,11 +113,8 @@ PropertyJson toJson(const PropertyInfo& info, const PropertyValue& value) {
     return {info.name, kindName(info.kind), value, info.enumInfo ? &info.enumInfo->enumerators : nullptr};
 }
 
-ObjectJson toJson(const Scene& scene, const Object& object, const ObjectTypeInfo& type) {
-    const ObjectHandle handle = object.getHandle();
-    ObjectJson         json{handle.slot, handle.generation, scene.getObjectName(handle), type.name, {}, {}};
-    for (const ObjectProperty& property : type.properties)
-        json.properties.push_back(toJson(property.info, property.get(object)));
+ObjectTypeJson toJson(const ObjectTypeInfo& type) {
+    ObjectTypeJson json{type.name, {}};
     for (const ObjectFunction& function : type.functions)
         json.functions.push_back({function.name, function.result ? std::optional{function.result->name} : std::nullopt});
     return json;
@@ -127,11 +156,17 @@ std::optional<std::pair<Object*, const ObjectTypeInfo*>> findReflected(const Sce
 
 void EditorChannel::addRequest(Request request) {
     std::lock_guard lock(mutex_);
-    pending_.push_back(std::move(request));
+    pending_.edits.push_back(std::move(request));
 }
 
-void EditorChannel::requestSnapshot() {
-    addRequest(SnapshotRequest{});
+void EditorChannel::requestObjects(ObjectsRevision known) {
+    std::lock_guard lock(mutex_);
+    pending_.knownObjects = known;
+}
+
+void EditorChannel::requestProperties(ObjectHandle object) {
+    std::lock_guard lock(mutex_);
+    if (!std::ranges::contains(pending_.properties, object)) pending_.properties.push_back(object);
 }
 
 void EditorChannel::requestSetProperty(ObjectHandle object, std::string property, PropertyValue value) {
@@ -147,30 +182,58 @@ void EditorChannel::requestRename(ObjectHandle object, std::string name) {
 }
 
 void EditorChannel::applyPending(Scene& scene) {
-    std::vector<Request> requests;
+    PendingRequests requests;
     {
         std::lock_guard lock(mutex_);
-        requests.swap(pending_);
+        std::swap(requests, pending_);
     }
-    for (const Request& request : requests)
+    for (const Request& request : requests.edits)
         std::visit([&](const auto& typed) { apply(scene, typed); }, request);
+    if (requests.knownObjects && *requests.knownObjects != scene.getObjectsRevision()) sendObjects(scene);
+    for (const ObjectHandle object : requests.properties) sendProperties(scene, object);
 }
 
-void EditorChannel::apply(Scene& scene, const SnapshotRequest&) const {
+void EditorChannel::sendObjects(Scene& scene) {
     const TypeRegistry& registry = TypeRegistry::instance();
     std::vector<std::pair<const Object*, const ObjectTypeInfo*>> reflected;
     scene.forEachObject([&](const Object& object) {
         if (const ObjectTypeInfo* type = registry.find(object)) reflected.emplace_back(&object, type);
+        else reportUnreflected(object);
     });
 
     for (const auto [object, type] : reflected)
         if (scene.getObjectName(object->getHandle()).empty())
             scene.setObjectName(object->getHandle(), unqualifiedName(type->name));
 
-    SnapshotJson snapshot;
-    for (const auto [object, type] : reflected) snapshot.objects.push_back(toJson(scene, *object, *type));
+    ObjectListJson                     list{.revision = scene.getObjectsRevision()};
+    std::vector<const ObjectTypeInfo*> listedTypes;
+    list.objects.reserve(reflected.size());
+    for (const auto [object, type] : reflected) {
+        const ObjectHandle handle = object->getHandle();
+        list.objects.push_back({handle.slot, handle.generation, scene.getObjectName(handle), type->name});
+        if (std::ranges::contains(listedTypes, type)) continue;
+        listedTypes.push_back(type);
+        list.types.push_back(toJson(*type));
+    }
 
-    if (handlers_.onSnapshot) handlers_.onSnapshot(writeJson(snapshot));
+    if (handlers_.onObjects) handlers_.onObjects(writeJson(list));
+}
+
+void EditorChannel::sendProperties(const Scene& scene, ObjectHandle handle) const {
+    const auto found = findReflected(scene, handle, "property request");
+    if (!found) return;
+    const auto [object, type] = *found;
+
+    ObjectPropertiesJson json{.slot = handle.slot, .generation = handle.generation};
+    for (const ObjectProperty& property : type->properties)
+        json.properties.push_back(toJson(property.info, property.get(*object)));
+    if (handlers_.onProperties) handlers_.onProperties(writeJson(json));
+}
+
+void EditorChannel::reportUnreflected(const Object& object) {
+    const std::type_info& type = typeid(object);
+    if (reportedTypes_.insert(std::type_index(type)).second)
+        logWarning(std::string("Editor does not list objects of type ") + type.name() + ": it has no CLASS()");
 }
 
 void EditorChannel::apply(Scene& scene, const SetPropertyRequest& request) const {
@@ -180,8 +243,8 @@ void EditorChannel::apply(Scene& scene, const SetPropertyRequest& request) const
     for (const ObjectProperty& property : type->properties) {
         if (property.info.name != request.property) continue;
         if (!property.set(*object, request.value))
-            logWarning("Editor set dropped: " + std::string(type->name) + "::" + request.property + " is " +
-                       std::string(kindName(property.info.kind)));
+            logWarning("Editor set dropped: " + std::string(type->name) + "::" + request.property +
+                       " takes a valid " + std::string(kindName(property.info.kind)));
         return;
     }
     logWarning("Editor set dropped: " + std::string(type->name) + " has no property " + request.property);
@@ -219,8 +282,12 @@ void EditorChannel::apply(Scene& scene, const RenameRequest& request) const {
 }
 
 //Editor API for the presentation layer
-ENGINE_API void editor_request_snapshot(EditorChannel* editor) {
-    if (editor) editor->requestSnapshot();
+ENGINE_API void editor_request_objects(EditorChannel* editor, ObjectsRevision known) {
+    if (editor) editor->requestObjects(known);
+}
+
+ENGINE_API void editor_request_properties(EditorChannel* editor, ObjectHandle object) {
+    if (editor) editor->requestProperties(object);
 }
 
 ENGINE_API void editor_set_bool(EditorChannel* editor, ObjectHandle object, const char* property, int value) {
@@ -237,6 +304,17 @@ ENGINE_API void editor_set_float(EditorChannel* editor, ObjectHandle object, con
 
 ENGINE_API void editor_set_enum(EditorChannel* editor, ObjectHandle object, const char* property, int64_t value) {
     if (editor && property) editor->requestSetProperty(object, property, PropertyValue{EnumValue{value}});
+}
+
+ENGINE_API void editor_set_vec3(EditorChannel* editor, ObjectHandle object, const char* property, float x, float y,
+                                float z) {
+    if (editor && property) editor->requestSetProperty(object, property, PropertyValue{glm::vec3{x, y, z}});
+}
+
+/// @note The quaternion is normalized before it is stored.
+ENGINE_API void editor_set_quat(EditorChannel* editor, ObjectHandle object, const char* property, float x, float y,
+                                float z, float w) {
+    if (editor && property) editor->requestSetProperty(object, property, PropertyValue{glm::quat{w, x, y, z}});
 }
 
 ENGINE_API void editor_call(EditorChannel* editor, ObjectHandle object, const char* function,
