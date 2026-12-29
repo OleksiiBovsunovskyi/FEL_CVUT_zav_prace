@@ -1,5 +1,6 @@
 module;
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -13,6 +14,7 @@ module;
 export module Editor;
 
 export import Reflection;
+export import Level;
 
 /// Id the host gives an editor function call;
 export struct EditorRequestId {
@@ -20,7 +22,7 @@ export struct EditorRequestId {
 };
 
 /**
- * Requests from an editor UI on reflected Objects.
+ * Requests from an editor UI on reflected Objects and level files.
  * Requests are taken from any thread and applied by applyPending() on the thread owning the Scene.
  * Requests naming a removed Object are dropped with a warning.
  */
@@ -48,6 +50,8 @@ public:
          * {"function","type","fields":[{"name","kind","value"}]}; {"function"} for void; {"function","error"} on failure.
          */
         std::function<void(EditorRequestId requestId, const std::string& json)> onCallResult;
+        /// Outcome of saving the level to file.
+        std::function<void(const std::filesystem::path& file, bool succeeded)> onLevelSaved;
     };
 
     explicit EditorChannel(Handlers handlers) : handlers_(std::move(handlers)) {}
@@ -82,13 +86,17 @@ public:
     /// @param name new name; see Scene::setObjectName()
     void requestRename(ObjectHandle object, std::string name);
 
+    /// See Level::save(). The outcome is delivered to Handlers::onLevelSaved.
+    void requestSaveLevel(std::filesystem::path file);
+
     /**
-     * Applies the changes, calls and renames requested since the last call, in order.
+     * Applies the changes, calls, renames and saves requested since the last call, in order.
      * Then delivers the requested Objects and properties, each once.
      * @param scene Scene the request handles refer to
+     * @param level level the save requests write
      * @note May be called only on the thread owning scene, outside Scene::tick() and Scene::input().
      */
-    void applyPending(Scene& scene);
+    void applyPending(Scene& scene, Level& level);
 
 private:
     struct SetPropertyRequest {
@@ -105,10 +113,14 @@ private:
         ObjectHandle object;
         std::string  name;
     };
-    using Request = std::variant<SetPropertyRequest, CallRequest, RenameRequest>;
+    struct SaveLevelRequest {
+        std::filesystem::path file;
+    };
+    using ObjectRequest = std::variant<SetPropertyRequest, CallRequest, RenameRequest>;
+    using Request       = std::variant<ObjectRequest, SaveLevelRequest>;
 
     struct PendingRequests {
-        std::vector<Request>           edits;
+        std::vector<Request>           requests;
         std::optional<ObjectsRevision> knownObjects;
         /// Without duplicates.
         std::vector<ObjectHandle>      properties;
@@ -118,6 +130,7 @@ private:
     void apply(Scene& scene, const SetPropertyRequest& request) const;
     void apply(Scene& scene, const CallRequest& request) const;
     void apply(Scene& scene, const RenameRequest& request) const;
+    void apply(Level& level, const SaveLevelRequest& request) const;
 
     /// Names the unnamed reflected Objects after their type, then delivers every reflected Object.
     void sendObjects(Scene& scene);

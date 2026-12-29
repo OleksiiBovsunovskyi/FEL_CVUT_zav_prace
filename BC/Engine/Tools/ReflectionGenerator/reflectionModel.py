@@ -27,7 +27,7 @@ class MemberModel(TypedDict):
 class PropertyModel(TypedDict):
     # Name shown in the editor: names of the path's members without trailing underscore, joined by '.'
     name: str
-    kind: Literal["Bool", "Int", "Float", "Enum", "Vec3", "Quat"]
+    kind: Literal["Bool", "Int", "Float", "Enum", "Vec3", "Quat", "String"]
     enum: EnumModel | None
     # Member function called after the editor changes the property
     onChanged: MemberModel | None

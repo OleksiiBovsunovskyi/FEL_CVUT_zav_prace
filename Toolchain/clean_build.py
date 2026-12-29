@@ -12,6 +12,7 @@ import sys
 from typing import Callable, Sequence
 
 from build_app import (
+    APPHOST_NO_EDITOR_PROJECT,
     APPHOST_PROJECT,
     CMAKE_CACHE_NAME,
     BuildConfig,
@@ -35,7 +36,7 @@ class CleanOptions:
 
 def parse_args(argv: Sequence[str]) -> CleanOptions:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Delete native build outputs, baked assets and Avalonia AppHost outputs."
+        description="Delete native build outputs, baked assets and the outputs of both Avalonia hosts."
     )
     parser.add_argument(
         "--release",
@@ -110,10 +111,11 @@ def clean_native(build_dir: Path, config: BuildConfig) -> None:
 
 
 def clean_avalonia(config: BuildConfig) -> None:
-    run_step(
-        f"Avalonia clean ({config})",
-        [str(DOTNET_EXE), "clean", str(APPHOST_PROJECT), "-c", config],
-    )
+    for project in (APPHOST_PROJECT, APPHOST_NO_EDITOR_PROJECT):
+        run_step(
+            f"Avalonia clean ({project.stem}, {config})",
+            [str(DOTNET_EXE), "clean", str(project), "-c", config],
+        )
 
 
 def main(argv: Sequence[str]) -> int:

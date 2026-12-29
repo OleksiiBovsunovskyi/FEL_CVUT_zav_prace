@@ -107,6 +107,12 @@ protected:
         for (auto& component : components_) component->onWorldTransformChanged();
     }
 
+    /**
+    * Event notifying that object will be removed from the scene.
+    * Cleanup should happen here.
+    * */
+    virtual void onRemovingFromScene() {}
+
 private:
     friend class Scene;
 

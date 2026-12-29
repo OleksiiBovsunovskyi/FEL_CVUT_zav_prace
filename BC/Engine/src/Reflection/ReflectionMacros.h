@@ -16,7 +16,7 @@ struct ReflectionAccess;
 
 /**
  * Marks a data member of a CLASS() type as a property, named after the member without its trailing underscore.
- * Supported types are bool, int, float, glm::vec3, glm::quat, enums and CLASS() value structs.
+ * Supported types are bool, int, float, glm::vec3, glm::quat, std::string, enums and CLASS() value structs.
  * The optional argument names a member function without parameters, called after the editor changes the property.
  * For example: PROPERTY() bool vsync = true;
  * For example: PROPERTY(onRadiusChanged) float radius = 5.0f;

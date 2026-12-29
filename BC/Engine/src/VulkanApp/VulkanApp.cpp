@@ -75,7 +75,7 @@ void VulkanApp::init(PresentationBridge& bridge, vk::Extent2D extent,
         throw std::runtime_error("BufferManager::init failed");
     if (!transfers_.init(ctx_))
         throw std::runtime_error("BlockingTransferBatch::init failed");
-    if (!loader_.init(buffers_, transfers_, textures_))
+    if (!loader_.init(buffers_, transfers_, textures_, dataRoot / "Assets"))
         throw std::runtime_error("ModelLoader::init failed");
     timer.lap("BufferManager, BlockingTransferBatch and ModelLoader init");
     bridge_->notifyEngineStateUpdate("Initialized app components, awaiting loop start");

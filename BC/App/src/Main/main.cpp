@@ -18,13 +18,8 @@ import PresentationBridge;
 import Editor;
 import VulkanApp;
 import VkScene;
-import RenderComponent;
-import MultiMesh;
-import Player;
-import MonkeyCarrousel;
+import Level;
 import RendererController;
-import FatMonkey;
-import AssetScatter;
 
 /// Host callbacks of PresentationBridge::Handlers, as C function pointers.
 struct EngineHostCallbacks {
@@ -36,13 +31,21 @@ struct EngineHostCallbacks {
     void (*onRendererStateUpdated)(void* userData, const char* newState);
 };
 
-/// Host callbacks of EditorChannel::Handlers, as C function pointers.
+/// Host callbacks of the editor UI, as C function pointers. Texts and paths are UTF-8.
 struct EditorHostCallbacks {
     void* userData;
     void (*onObjects)(void* userData, const char* json);
     void (*onProperties)(void* userData, const char* json);
     void (*onCallResult)(void* userData, EditorRequestId requestId, const char* json);
+    /// Called once the level file of AppStartConfig was read.
+    void (*onLevelLoaded)(void* userData, const char* file, int succeeded);
+    void (*onLevelSaved)(void* userData, const char* file, int succeeded);
 };
+
+std::string toUtf8(const std::filesystem::path& path) {
+    const std::u8string text = path.u8string();
+    return {text.begin(), text.end()};
+}
 
 /// @return handlers calling the set callbacks with c.userData; a null callback stays an empty handler.
 PresentationBridge::Handlers toHandlers(const EngineHostCallbacks& c) {
@@ -71,12 +74,18 @@ EditorChannel::Handlers toHandlers(const EditorHostCallbacks& c) {
         handlers.onCallResult = [=](EditorRequestId requestId, const std::string& json) {
             c.onCallResult(userData, requestId, json.c_str());
         };
+    if (c.onLevelSaved)
+        handlers.onLevelSaved = [=](const std::filesystem::path& file, bool succeeded) {
+            c.onLevelSaved(userData, toUtf8(file).c_str(), succeeded);
+        };
     return handlers;
 }
 
 /// Startup parameters passed across the C ABI into app_start().
 struct AppStartConfig {
     const char*         dataRoot;
+    /// Full path of the level file loaded before the first frame, UTF-8.
+    const char*         levelFile;
     uint32_t            width;
     uint32_t            height;
     const uint8_t*      deviceUuid;
@@ -100,13 +109,14 @@ struct AppHandle {
  * @return running app handle.
  */
 APP_API AppHandle* app_start(const AppStartConfig* config) {
-    if (!config || !config->dataRoot || config->width == 0 || config->height == 0) {
+    if (!config || !config->dataRoot || !config->levelFile || config->width == 0 || config->height == 0) {
         PresentationBridge::setLastError("app_start: invalid configuration");
         return nullptr;
     }
 
     try {
         const std::filesystem::path root(reinterpret_cast<const char8_t*>(config->dataRoot));
+        const std::filesystem::path levelFile(reinterpret_cast<const char8_t*>(config->levelFile));
         const vk::Extent2D initialExtent{config->width, config->height};
 
         std::array<uint8_t, 16> deviceUuid{};
@@ -116,7 +126,7 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
         auto handle = std::make_unique<AppHandle>(config->callbacks, config->editorCallbacks);
         AppHandle* raw = handle.get();
 
-        raw->worker = std::thread([raw, root, initialExtent, deviceUuid, hasUuid] {
+        raw->worker = std::thread([raw, root, levelFile, editorCallbacks = config->editorCallbacks, initialExtent, deviceUuid, hasUuid] {
             try {
                 LapTimer timer("Engine startup");
                 VulkanApp app;
@@ -124,33 +134,17 @@ APP_API AppHandle* app_start(const AppStartConfig* config) {
                     hasUuid ? std::span<const uint8_t>{deviceUuid} : std::span<const uint8_t>{};
                 app.init(raw->bridge, initialExtent, root, uuid);
                 timer.lap("VulkanApp::init");
-               // app.notifyAppStateUpdate("Loading scene...");
-                const std::filesystem::path modelPath = root / "Assets" / "caldera_capital.pmma";
-               std::shared_ptr<MultiMesh> model = app.getLoader().loadModel(modelPath);
-               //if (!model) {
-               //    raw->bridge.notifyError("failed to load " + modelPath.string());
-               //    return;
-               //}
-                app.notifyAppStateUpdate("Creating objects");
-                //Setup callback applying properties changed in the avalonia
-                app.setBeforeFrameHandler([raw](Scene& scene) { raw->editor.applyPending(scene); });
+                (void)app.getScene().CreateObjectInScene<RendererController>(app.getRenderer());
 
-                RendererController& rendererController =
-                    app.getScene().CreateObjectInScene<RendererController>(app.getRenderer());
-//
-               auto& sceneObject = app.getScene().CreateObjectInScene<Object>();
-               sceneObject.addComponent(RenderComponent(model));
-//
-                Player& player = app.getScene().CreateObjectInScene<Player>();
-                player.getMovement().setSpeed(1);
+                app.notifyAppStateUpdate("Loading level...");
+                Level level(app.getScene(), app.getLoader());
+                const bool loaded = level.load(levelFile);
+                timer.lap("loading the level");
+                if (editorCallbacks.onLevelLoaded)
+                    editorCallbacks.onLevelLoaded(editorCallbacks.userData, toUtf8(levelFile).c_str(), loaded);
 
-
-                timer.lap("creating objects and loading FatMonkey.pmma");
-
-                AssetScatter& lowPolyAssets = app.getScene().CreateObjectInScene<AssetScatter>(
-                    app.getLoader(), root / "Assets", "LowPolyCoder_");
-                lowPolyAssets.spawnAssets();
-                timer.lap("loading LowPolyCoder assets");
+                //Setup callback applying requests made in the avalonia
+                app.setBeforeFrameHandler([raw, &level](Scene& scene) { raw->editor.applyPending(scene, level); });
 
                 app.notifyAppStateUpdate("Running");
                 app.run();

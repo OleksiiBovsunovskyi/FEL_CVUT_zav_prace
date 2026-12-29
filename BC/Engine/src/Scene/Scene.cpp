@@ -45,6 +45,7 @@ bool Scene::removeObject(ObjectHandle handle) {
 }
 
 void Scene::destroyObject(ObjectSlotIndex slot) {
+    slots_[slot].object->onRemovingFromScene();
     ObjectSlot& stored = slots_[slot];
 
     std::vector<const EventCapable*> targets;

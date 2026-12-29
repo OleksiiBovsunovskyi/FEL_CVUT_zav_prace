@@ -1,0 +1,4 @@
+# Level: the Objects saved to and loaded from a level file.
+name = "Level"
+depends = ["Reflection", "Model", "Logging"]
+private_depends = ["glaze::glaze"]

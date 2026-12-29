@@ -2,6 +2,7 @@ module;
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,7 +17,7 @@ import Logger;
 namespace fs = std::filesystem;
 
 bool ModelLoader::init(BufferManager& buffers, BlockingTransferBatch& batch,
-                       TextureManager& textures) {
+                       TextureManager& textures, const fs::path& assetsDirectory) {
     if (!buffers.initialized()) {
         logError("ModelLoader: BufferManager must be initialized first");
         return false;
@@ -24,20 +25,27 @@ bool ModelLoader::init(BufferManager& buffers, BlockingTransferBatch& batch,
     buffers_  = &buffers;
     batch_    = &batch;
     textures_ = &textures;
+    assetsDirectory_ = assetsDirectory;
     return true;
 }
 
 std::shared_ptr<MultiMesh> ModelLoader::loadModel(const fs::path& path) {
+    if (path.empty()) return nullptr;
     if (path.extension() != PMMA_EXTENSION) {
         logError("ModelLoader: " + path.string() + " is not a " + PMMA_EXTENSION + ";");
         return nullptr;
     }
 
+    const fs::path fullPath = (assetsDirectory_ / path).lexically_normal();
+    std::weak_ptr<MultiMesh>& loaded = loadedModels_[fullPath];
+    if (std::shared_ptr<MultiMesh> model = loaded.lock()) return model;
+
     PmmaAsset asset;
-    if (!asset.read(path)) return nullptr;
+    if (!asset.read(fullPath)) return nullptr;
 
     std::shared_ptr<MultiMesh> model = upload(asset.model());
     if (!model) return nullptr;
+    loaded = model;
 
     const AssetModel view = asset.model();
     logMessage("ModelLoader: " + path.filename().string() + " -> one model, " +

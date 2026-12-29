@@ -6,6 +6,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://AppView/CustomControlls/FieldRow/FieldRow.axaml" />
+        <ResourceInclude Source="avares://AppView/CustomControlls/SidePane/SidePane.axaml" />
         <ResourceInclude Source="avares://AppView/CustomControlls/NumericVariableFiled/NumericVariableField.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>

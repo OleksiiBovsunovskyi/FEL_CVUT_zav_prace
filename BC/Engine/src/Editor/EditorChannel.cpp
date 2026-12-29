@@ -1,6 +1,7 @@
 module;
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -14,6 +15,8 @@ module;
 #include <glaze/json.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+
+#include "GlmJson.h"
 
 module Editor;
 
@@ -31,17 +34,6 @@ template <>
 struct glz::meta<ObjectsRevision> {
     static constexpr auto value = &ObjectsRevision::value;
 };
-
-template <>
-struct glz::meta<glm::vec3> {
-    static constexpr auto value = glz::array(&glm::vec3::x, &glm::vec3::y, &glm::vec3::z);
-};
-
-template <>
-struct glz::meta<glm::quat> {
-    static constexpr auto value = glz::array(&glm::quat::x, &glm::quat::y, &glm::quat::z, &glm::quat::w);
-};
-
 
 /// Property or struct field.
 struct PropertyJson {
@@ -105,6 +97,7 @@ std::string_view kindName(PropertyKind kind) {
         case PropertyKind::Enum: return "Enum";
         case PropertyKind::Vec3: return "Vec3";
         case PropertyKind::Quat: return "Quat";
+        case PropertyKind::String: return "String";
     }
     return "InvalidKind";
 }
@@ -156,7 +149,7 @@ std::optional<std::pair<Object*, const ObjectTypeInfo*>> findReflected(const Sce
 
 void EditorChannel::addRequest(Request request) {
     std::lock_guard lock(mutex_);
-    pending_.edits.push_back(std::move(request));
+    pending_.requests.push_back(std::move(request));
 }
 
 void EditorChannel::requestObjects(ObjectsRevision known) {
@@ -170,7 +163,7 @@ void EditorChannel::requestProperties(ObjectHandle object) {
 }
 
 void EditorChannel::requestSetProperty(ObjectHandle object, std::string property, PropertyValue value) {
-    addRequest(SetPropertyRequest{object, std::move(property), value});
+    addRequest(SetPropertyRequest{object, std::move(property), std::move(value)});
 }
 
 void EditorChannel::requestCall(ObjectHandle object, std::string function, EditorRequestId requestId) {
@@ -181,16 +174,24 @@ void EditorChannel::requestRename(ObjectHandle object, std::string name) {
     addRequest(RenameRequest{object, std::move(name)});
 }
 
-void EditorChannel::applyPending(Scene& scene) {
-    PendingRequests requests;
+void EditorChannel::requestSaveLevel(std::filesystem::path file) {
+    addRequest(SaveLevelRequest{std::move(file)});
+}
+
+void EditorChannel::applyPending(Scene& scene, Level& level) {
+    PendingRequests pending;
     {
         std::lock_guard lock(mutex_);
-        std::swap(requests, pending_);
+        std::swap(pending, pending_);
     }
-    for (const Request& request : requests.edits)
-        std::visit([&](const auto& typed) { apply(scene, typed); }, request);
-    if (requests.knownObjects && *requests.knownObjects != scene.getObjectsRevision()) sendObjects(scene);
-    for (const ObjectHandle object : requests.properties) sendProperties(scene, object);
+    for (const Request& request : pending.requests) {
+        if (const ObjectRequest* objectRequest = std::get_if<ObjectRequest>(&request))
+            std::visit([&](const auto& typed) { apply(scene, typed); }, *objectRequest);
+        else
+            apply(level, std::get<SaveLevelRequest>(request));
+    }
+    if (pending.knownObjects && *pending.knownObjects != scene.getObjectsRevision()) sendObjects(scene);
+    for (const ObjectHandle object : pending.properties) sendProperties(scene, object);
 }
 
 void EditorChannel::sendObjects(Scene& scene) {
@@ -240,14 +241,12 @@ void EditorChannel::apply(Scene& scene, const SetPropertyRequest& request) const
     const auto found = findReflected(scene, request.object, "set " + request.property);
     if (!found) return;
     const auto [object, type] = *found;
-    for (const ObjectProperty& property : type->properties) {
-        if (property.info.name != request.property) continue;
-        if (!property.set(*object, request.value))
-            logWarning("Editor set dropped: " + std::string(type->name) + "::" + request.property +
-                       " takes a valid " + std::string(kindName(property.info.kind)));
-        return;
-    }
-    logWarning("Editor set dropped: " + std::string(type->name) + " has no property " + request.property);
+    const ObjectProperty* property = type->findProperty(request.property);
+    if (!property)
+        logWarning("Editor set dropped: " + std::string(type->name) + " has no property " + request.property);
+    else if (!property->set(*object, request.value))
+        logWarning("Editor set dropped: " + std::string(type->name) + "::" + request.property + " takes a valid " +
+                   std::string(kindName(property->info.kind)));
 }
 
 void EditorChannel::apply(Scene& scene, const CallRequest& request) const {
@@ -279,6 +278,11 @@ void EditorChannel::apply(Scene& scene, const RenameRequest& request) const {
         return;
     }
     scene.setObjectName(request.object, request.name);
+}
+
+void EditorChannel::apply(Level& level, const SaveLevelRequest& request) const {
+    const bool saved = level.save(request.file);
+    if (handlers_.onLevelSaved) handlers_.onLevelSaved(request.file, saved);
 }
 
 //Editor API for the presentation layer
@@ -317,6 +321,11 @@ ENGINE_API void editor_set_quat(EditorChannel* editor, ObjectHandle object, cons
     if (editor && property) editor->requestSetProperty(object, property, PropertyValue{glm::quat{w, x, y, z}});
 }
 
+ENGINE_API void editor_set_string(EditorChannel* editor, ObjectHandle object, const char* property,
+                                  const char* value) {
+    if (editor && property && value) editor->requestSetProperty(object, property, PropertyValue{std::string(value)});
+}
+
 ENGINE_API void editor_call(EditorChannel* editor, ObjectHandle object, const char* function,
                             EditorRequestId requestId) {
     if (editor && function) editor->requestCall(object, function, requestId);
@@ -324,4 +333,9 @@ ENGINE_API void editor_call(EditorChannel* editor, ObjectHandle object, const ch
 
 ENGINE_API void editor_rename(EditorChannel* editor, ObjectHandle object, const char* name) {
     if (editor && name) editor->requestRename(object, name);
+}
+
+/// @param file full path of the level file, UTF-8
+ENGINE_API void editor_save_level(EditorChannel* editor, const char* file) {
+    if (editor && file) editor->requestSaveLevel(reinterpret_cast<const char8_t*>(file));
 }

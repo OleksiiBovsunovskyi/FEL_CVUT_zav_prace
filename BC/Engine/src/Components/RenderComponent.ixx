@@ -28,6 +28,10 @@ public:
         return multiMesh_;
     }
 
+    /// @param multiMesh geometry replacing the current one;
+    /// null to show nothing
+    void setMultiMesh(std::shared_ptr<MultiMesh> multiMesh);
+
     void setVisible(bool visible);
 
     [[nodiscard]] bool isVisible() const { return isVisible_; }

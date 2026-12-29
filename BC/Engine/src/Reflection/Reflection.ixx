@@ -1,8 +1,11 @@
 module;
+#include <algorithm>
 #include <cmath>
 #include <concepts>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <typeindex>
@@ -17,6 +20,7 @@ module;
 
 export module Reflection;
 export import VkScene;
+import ModelLoader;
 
 /// Enumerator value of an enum property.
 export struct EnumValue {
@@ -25,7 +29,7 @@ export struct EnumValue {
 };
 
 /// Value of a property.
-export using PropertyValue = std::variant<bool, int32_t, float, EnumValue, glm::vec3, glm::quat>;
+export using PropertyValue = std::variant<bool, int32_t, float, EnumValue, glm::vec3, glm::quat, std::string>;
 
 /// C++ types a property can have.
 export template <class T>
@@ -34,9 +38,10 @@ concept PropertyType =  std::same_as<T, bool> ||
                         std::same_as<T, float> ||
                         std::same_as<T, glm::vec3> ||
                         std::same_as<T, glm::quat> ||
+                        std::same_as<T, std::string> ||
                         std::is_enum_v<T>;
 
-export enum class PropertyKind : uint8_t { Bool, Int, Float, Enum, Vec3, Quat };
+export enum class PropertyKind : uint8_t { Bool, Int, Float, Enum, Vec3, Quat, String };
 
 export struct Enumerator {
     std::string_view name;
@@ -106,6 +111,17 @@ export struct ObjectTypeInfo {
     std::string_view name;
     std::vector<ObjectProperty> properties;
     std::vector<ObjectFunction> functions;
+    /// Null for a type with neither a constructor taking a ModelLoader& nor a default constructor.
+    std::unique_ptr<Object> (*create)(ModelLoader& loader) = nullptr;
+    /// Calls Scene::addObject() with an Object of this type.
+    Object& (*addToScene)(Scene& scene, std::unique_ptr<Object> object) = nullptr;
+
+    /// @return the property, or null when the type has none of that name
+    [[nodiscard]] const ObjectProperty* findProperty(std::string_view propertyName) const {
+        const auto found = std::ranges::find(properties, propertyName,
+                                             [](const ObjectProperty& property) { return property.info.name; });
+        return found == properties.end() ? nullptr : &*found;
+    }
 };
 
 /**
@@ -131,11 +147,21 @@ public:
     /// @param info properties and editor functions of T
     template <std::derived_from<Object> T>
     void addObjectType(ObjectTypeInfo info) {
+        if constexpr (std::constructible_from<T, ModelLoader&>)
+            info.create = [](ModelLoader& loader) -> std::unique_ptr<Object> { return std::make_unique<T>(loader); };
+        else if constexpr (std::default_initializable<T>)
+            info.create = [](ModelLoader&) -> std::unique_ptr<Object> { return std::make_unique<T>(); };
+        info.addToScene = [](Scene& scene, std::unique_ptr<Object> object) -> Object& {
+            return scene.addObject(std::unique_ptr<T>(static_cast<T*>(object.release())));
+        };
         objectTypes_.try_emplace(std::type_index(typeid(T)), std::move(info));
     }
 
     /// @return info of the dynamic type of object, or null when that type is not reflected.
     [[nodiscard]] const ObjectTypeInfo* find(const Object& object) const;
+
+    /// @return info of the type with that name, or null when no reflected type has it.
+    [[nodiscard]] const ObjectTypeInfo* find(std::string_view typeName) const;
 
 private:
     TypeRegistry() = default;
@@ -157,6 +183,7 @@ consteval PropertyKind propertyKindOf() {
     else if constexpr (std::same_as<T, float>) return PropertyKind::Float;
     else if constexpr (std::same_as<T, glm::vec3>) return PropertyKind::Vec3;
     else if constexpr (std::same_as<T, glm::quat>) return PropertyKind::Quat;
+    else if constexpr (std::same_as<T, std::string>) return PropertyKind::String;
     else return PropertyKind::Enum;
 }
 
@@ -249,7 +276,7 @@ struct MemberPath<Member, Next, Rest...> {
 export template <class Path>
 PropertyInfo propertyInfo(std::string_view name, std::optional<EnumInfo> enumInfo = std::nullopt) {
     using Type = typename Path::Type;
-    static_assert(PropertyType<Type>, "property types are bool, int, float, glm::vec3, glm::quat and enums");
+    static_assert(PropertyType<Type>, "property types are bool, int, float, glm::vec3, glm::quat, std::string and enums");
     return {name, propertyKindOf<Type>(), std::move(enumInfo)};
 }
 

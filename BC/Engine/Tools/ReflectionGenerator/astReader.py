@@ -17,10 +17,11 @@ CLASS_KEY: str = "reflect_class"
 PROPERTY_KEY: str = "reflect_property"
 FUNCTION_KEY: str = "reflect_function"
 
-# By desugared type name
-PROPERTY_KINDS: dict[str, Literal["Bool", "Int", "Float", "Vec3", "Quat"]] = {
-    "bool": "Bool", "int": "Int", "float": "Float", "glm::vec<3, float>": "Vec3", "glm::qua<float>": "Quat"}
-PROPERTY_TYPES: str = "bool, int, float, glm::vec3, glm::quat, enums and CLASS() value structs"
+# By desugared type name; __1 is libc++'s inline namespace, which the dump prints in some modules only
+PROPERTY_KINDS: dict[str, Literal["Bool", "Int", "Float", "Vec3", "Quat", "String"]] = {
+    "bool": "Bool", "int": "Int", "float": "Float", "glm::vec<3, float>": "Vec3", "glm::qua<float>": "Quat",
+    "std::basic_string<char>": "String", "std::__1::basic_string<char>": "String"}
+PROPERTY_TYPES: str = "bool, int, float, glm::vec3, glm::quat, std::string, enums and CLASS() value structs"
 # First word of a base class line in a class's dump
 BASE_SPECIFIERS: frozenset[str] = frozenset({"public", "protected", "private", "virtual"})
 RECORD_TEMPLATE_KINDS: frozenset[str] = frozenset({"ClassTemplateDecl", "ClassTemplatePartialSpecializationDecl"})

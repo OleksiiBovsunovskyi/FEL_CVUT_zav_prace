@@ -1,4 +1,4 @@
-"""Builds the native app DLL and Avalonia AppHost."""
+"""Builds the native app DLL and an Avalonia host: AppHost, or AppHostNoEditor without the editor UI."""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from toolchain import CMAKE_EXE, DOTNET_EXE, REPO_ROOT, TOOLCHAIN_FILE, toolchai
 type BuildConfig = Literal["Debug", "Release"]
 type TargetName = str
 
-APPHOST_PROJECT: Path = REPO_ROOT / "BC" / "Avalonia" / "AppHost" / "AppHost.csproj"
+AVALONIA_DIR: Path = REPO_ROOT / "BC" / "Avalonia"
+APPHOST_PROJECT: Path = AVALONIA_DIR / "AppHost" / "AppHost.csproj"
+APPHOST_NO_EDITOR_PROJECT: Path = AVALONIA_DIR / "AppHostNoEditor" / "AppHostNoEditor.csproj"
 APPHOST_TFM: str = "net10.0"
 CMAKE_CACHE_NAME: str = "CMakeCache.txt"
 DEFAULT_DEBUG_BUILD_DIR: str = "cmake-build-mingw"
@@ -29,6 +31,7 @@ class BuildOptions:
     native_target: TargetName
     build_native: bool
     build_avalonia: bool
+    host_project: Path
 
 
 def resolve_build_dir(config: BuildConfig, override: str | None) -> Path:
@@ -42,18 +45,27 @@ def resolve_build_dir(config: BuildConfig, override: str | None) -> Path:
     return build_dir
 
 
-def apphost_exe_path(config: BuildConfig) -> Path:
-    return APPHOST_PROJECT.parent / "bin" / config / APPHOST_TFM / "AppHost.exe"
+def host_project_path(no_editor: bool) -> Path:
+    return APPHOST_NO_EDITOR_PROJECT if no_editor else APPHOST_PROJECT
+
+
+def host_exe_path(host_project: Path, config: BuildConfig) -> Path:
+    return host_project.parent / "bin" / config / APPHOST_TFM / f"{host_project.stem}.exe"
 
 
 def parse_args(argv: Sequence[str]) -> BuildOptions:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Build native app.dll and Avalonia AppHost."
+        description="Build native app.dll and an Avalonia host."
     )
     parser.add_argument(
         "--release",
         action="store_true",
         help="Build Release configuration into cmake-build-release.",
+    )
+    parser.add_argument(
+        "--no-editor",
+        action="store_true",
+        help="Build AppHostNoEditor, which only shows the rendered image and forwards input.",
     )
     parser.add_argument(
         "--build-dir",
@@ -87,6 +99,7 @@ def parse_args(argv: Sequence[str]) -> BuildOptions:
         native_target=str(ns.target),
         build_native=not bool(ns.no_native),
         build_avalonia=not bool(ns.no_avalonia),
+        host_project=host_project_path(bool(ns.no_editor)),
     )
 
 
@@ -157,10 +170,10 @@ def build_native(build_dir: Path, config: BuildConfig, target: TargetName) -> No
     )
 
 
-def build_avalonia(config: BuildConfig) -> None:
+def build_avalonia(host_project: Path, config: BuildConfig) -> None:
     run_step(
-        f"Avalonia build ({config})",
-        [str(DOTNET_EXE), "build", str(APPHOST_PROJECT), "-c", config],
+        f"Avalonia build ({host_project.stem}, {config})",
+        [str(DOTNET_EXE), "build", str(host_project), "-c", config],
     )
 
 
@@ -169,7 +182,7 @@ def main(argv: Sequence[str]) -> int:
     if options.build_native:
         build_native(options.build_dir, options.config, options.native_target)
     if options.build_avalonia:
-        build_avalonia(options.config)
+        build_avalonia(options.host_project, options.config)
     return 0
 
 

@@ -1,5 +1,8 @@
 module;
 
+#include <memory>
+#include <utility>
+
 #include <glm/glm.hpp>
 
 module RenderComponent;
@@ -22,6 +25,12 @@ void RenderComponent::registerParts() {
                          glm::vec4(bounds.center, bounds.radius)),
             part.localTransform});
     }
+}
+
+void RenderComponent::setMultiMesh(std::shared_ptr<MultiMesh> multiMesh) {
+    parts_.clear();
+    multiMesh_ = std::move(multiMesh);
+    if (isVisible_) registerParts();
 }
 
 void RenderComponent::setVisible(bool visible) {
