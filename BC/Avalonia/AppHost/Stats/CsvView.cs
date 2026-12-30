@@ -6,7 +6,7 @@ namespace AppHost.Stats;
 
 /// <summary>
 /// Appends one CSV row per engine frame seen through <see cref="StatsVM.SampleAdded"/>:
-/// frame, milliseconds since launch, timings, counters, then debug flags and renderer settings as 1/0.
+/// frame, milliseconds since launch, GPU timings, CPU timings, counters, then debug flags and renderer settings as 1/0.
 /// A sample of a frame already written is skipped.
 /// The header is written once, to an empty file.
 /// Rows are skipped until debug flags and renderer settings have both replied.
@@ -63,14 +63,16 @@ public sealed class CsvView : IDisposable
         if (_writer.BaseStream.Length == 0)
             _writer.WriteLine(string.Join(',',
                 new[] { "frame", "timeMs" }
-                    .Concat(sample.Timings.Select(v => v.Name))
+                    .Concat(sample.GpuTimings.Select(v => v.Name))
+                    .Concat(sample.CpuTimings.Select(v => v.Name))
                     .Concat(sample.Counters.Select(v => v.Name))
                     .Concat(boolFields.Select(f => f.Name))));
 
         double timeMs = Stopwatch.GetElapsedTime(LaunchTimestamp).TotalMilliseconds;
         _writer.WriteLine(string.Join(',',
             new[] { sample.Frame.ToString(CultureInfo.InvariantCulture), Format(timeMs) }
-                .Concat(sample.Timings.Select(v => Format(v.Value)))
+                .Concat(sample.GpuTimings.Select(v => Format(v.Value)))
+                .Concat(sample.CpuTimings.Select(v => Format(v.Value)))
                 .Concat(sample.Counters.Select(v => Format(v.Value)))
                 .Concat(boolFields.Select(f => f.Value ? "1" : "0"))));
     }

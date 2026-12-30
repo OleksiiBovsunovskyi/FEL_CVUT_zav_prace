@@ -36,8 +36,24 @@ public sealed class RendererView : Control
             AvaloniaDone.DisposeAsync().AsTask());
     }
 
-    private readonly object _slotsLock = new();
-    private ImportedSlot[] _slots = [];
+    /// <summary>
+    /// Imported slots of one engine target set and the hand-over of its frames to the compositor.
+    /// One slot at a time is with the compositor; the newest frame presented meanwhile waits in <see cref="WaitingSlot"/>.
+    /// </summary>
+    private sealed class TargetSet(ImportedSlot[] slots)
+    {
+        public ImportedSlot[] Slots { get; } = slots;
+
+        /// <summary>Index of the newest presented slot that has not been handed to the compositor.</summary>
+        public uint? WaitingSlot { get; set; }
+
+        /// <summary>True from posting a hand-over to the UI thread until the compositor has finished with its slot.</summary>
+        public bool HandOverActive { get; set; }
+    }
+
+    /// <summary>Guards <see cref="_targets"/> and its members.</summary>
+    private readonly object _targetsLock = new();
+    private TargetSet? _targets;
     private ICompositionGpuInterop? _interop;
     private CompositionDrawingSurface? _surface;
     private CompositionSurfaceVisual? _surfaceVisual;
@@ -292,8 +308,8 @@ public sealed class RendererView : Control
             };
         }
 
-        lock (_slotsLock)
-            _slots = imported;
+        lock (_targetsLock)
+            _targets = new TargetSet(imported);
         return imported;
     }
 
@@ -310,10 +326,10 @@ public sealed class RendererView : Control
     private void DisposeSlotsOnUiThread()
     {
         ImportedSlot[] oldSlots;
-        lock (_slotsLock)
+        lock (_targetsLock)
         {
-            oldSlots = _slots;
-            _slots = [];
+            oldSlots = _targets?.Slots ?? [];
+            _targets = null;
         }
 
         TaskScheduler uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
@@ -331,22 +347,27 @@ public sealed class RendererView : Control
     private static long MillisecondsSinceProcessStart() =>
         (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
 
-    private bool IsCurrentSlot(uint slotIndex, ImportedSlot slot)
-    {
-        lock (_slotsLock)
-            return slotIndex < _slots.Length && ReferenceEquals(_slots[slotIndex], slot);
-    }
-
     /**
-     * Called on the native thread right after the present is submitted, so _slots holds the presented target set.
+     * Makes the slot the one waiting for the compositor and discards the slot it replaces.
+     * Called on the native thread right after the present is submitted, so _targets holds the presented target set.
      */
     private void OnPresent(uint slotIndex)
     {
-        ImportedSlot? slot;
-        lock (_slotsLock)
-            slot = slotIndex < _slots.Length ? _slots[slotIndex] : null;
+        TargetSet? targets;
+        bool startHandOver = false;
+        lock (_targetsLock)
+        {
+            targets = _detaching || slotIndex >= _targets?.Slots.Length ? null : _targets;
+            if (targets is not null)
+            {
+                if (targets.WaitingSlot is { } replaced) Options.Renderer?.DiscardSlot(replaced);
+                targets.WaitingSlot = slotIndex;
+                startHandOver = !targets.HandOverActive;
+                targets.HandOverActive = true;
+            }
+        }
 
-        if (_detaching || slot is null)
+        if (targets is null)
         {
             Options.Renderer?.RejectSlot(slotIndex);
             return;
@@ -358,18 +379,25 @@ public sealed class RendererView : Control
             Console.Error.WriteLine($"RendererView: first frame presented {MillisecondsSinceProcessStart()} ms after process start");
         }
 
-        Dispatcher.UIThread.Post(() => PresentSlotOnUiThread(slotIndex, slot), DispatcherPriority.Render);
+        if (startHandOver) PostHandOver(targets);
     }
 
+    private void PostHandOver(TargetSet targets) =>
+        Dispatcher.UIThread.Post(() => HandOverWaitingSlot(targets), DispatcherPriority.Render);
+
     /**
-     * Hands the slot's image to the compositor and releases the slot once the compositor signalled AvaloniaDone.
-     * A slot whose update faulted is rejected: its RenderDone and AvaloniaDone were not consumed.
-     * @note A slot of a destroyed target set is neither presented nor released; the engine reset its slots on recreation.
+     * Hands the waiting slot's image to the compositor.
+     * @note A slot of a destroyed target set is neither handed over nor released; the engine reset its slots on recreation.
      */
-    private void PresentSlotOnUiThread(uint slotIndex, ImportedSlot slot)
+    private void HandOverWaitingSlot(TargetSet targets)
     {
-        if (!IsCurrentSlot(slotIndex, slot))
-            return;
+        uint slotIndex;
+        lock (_targetsLock)
+        {
+            if (!ReferenceEquals(_targets, targets) || targets.WaitingSlot is not { } waiting) return;
+            targets.WaitingSlot = null;
+            slotIndex = waiting;
+        }
 
         CompositionDrawingSurface? surface = _surface;
         if (_detaching || surface is null)
@@ -378,25 +406,40 @@ public sealed class RendererView : Control
             return;
         }
 
+        ImportedSlot slot = targets.Slots[slotIndex];
         Task update = surface.UpdateWithSemaphoresAsync(slot.Image, slot.RenderDone, slot.AvaloniaDone);
-        lock (_slotsLock)
-            slot.PendingUpdate = update;
+        slot.PendingUpdate = update;
 
         _ = update.ContinueWith(
-            t =>
-            {
-                if (t.IsFaulted)
-                    Console.Error.WriteLine($"UpdateWithSemaphoresAsync faulted: {t.Exception}");
-                if (!IsCurrentSlot(slotIndex, slot))
-                    return;
-                if (t.IsFaulted)
-                    Options.Renderer?.RejectSlot(slotIndex);
-                else
-                    Options.Renderer?.ReleaseSlot(slotIndex);
-            },
+            t => FinishHandOver(targets, slotIndex, t),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+    }
+
+    /**
+     * Releases the slot once the compositor signalled AvaloniaDone and starts the hand-over of the waiting slot.
+     * A slot whose update faulted is rejected: its RenderDone and AvaloniaDone were not consumed.
+     */
+    private void FinishHandOver(TargetSet targets, uint slotIndex, Task update)
+    {
+        if (update.IsFaulted)
+            Console.Error.WriteLine($"UpdateWithSemaphoresAsync faulted: {update.Exception}");
+
+        bool handOverNext;
+        lock (_targetsLock)
+        {
+            if (!ReferenceEquals(_targets, targets)) return;
+            if (update.IsFaulted)
+            {
+                Options.Renderer?.RejectSlot(slotIndex);
+                return;
+            }
+            Options.Renderer?.ReleaseSlot(slotIndex);
+            handOverNext = targets.WaitingSlot is not null;
+            targets.HandOverActive = handOverNext;
+        }
+        if (handOverNext) PostHandOver(targets);
     }
 
     public override void Render(DrawingContext context)
@@ -467,7 +510,7 @@ public sealed class RendererView : Control
 
     private void OnRendererStateUpdated(string state)
     {
-        if (_detaching) return;
+        if (_detaching || RendererStateUpdated is null) return;
         Dispatcher.UIThread.Post(() =>
         {
             if (_detaching) return;

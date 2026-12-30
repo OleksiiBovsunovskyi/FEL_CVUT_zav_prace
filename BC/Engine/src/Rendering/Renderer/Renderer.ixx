@@ -20,6 +20,7 @@ import ShadersLoader;
 import VK_Buffers;
 import ForwardRenderer;
 export import GpuPassTimings;
+export import CpuTimings;
 export import GpuDrawStats;
 import Image;
 import TextureManager;
@@ -62,6 +63,7 @@ public:
      * @param viewProjection world-to-clip matrix.
      * @param cameraPosition world-space eye position.
      * @param materials base address of the Materials mega-buffer.
+     * @param cpuTimings open chain of CPU marks of the calling thread.
      * @note Must be called once per recording even with no instances, or
      *       `changed` never reaches the frame-in-flight slots that owe it.
      */
@@ -70,7 +72,8 @@ public:
                 std::span<const uint32_t> changed,
                 const glm::mat4& viewProjection,
                 const glm::vec3& cameraPosition,
-                GpuPtr<GPUMaterial> materials);
+                GpuPtr<GPUMaterial> materials,
+                CpuTimings& cpuTimings);
 
     [[nodiscard]] bool resize(vk::Extent2D extent);
 

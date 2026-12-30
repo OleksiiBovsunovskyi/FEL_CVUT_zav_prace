@@ -259,7 +259,7 @@ PresentTarget::Acquisition ExternalTarget::acquire(vk::Semaphore imageAvailable)
     Slot& slot = slots_[acquired.index];
 
     vk::SemaphoreSubmitInfo wait{};
-    wait.semaphore = slot.avaloniaDone;
+    wait.semaphore = acquired.pendingSignal == SlotSignal::RenderDone ? slot.renderDone : slot.avaloniaDone;
     wait.stageMask = vk::PipelineStageFlagBits2::eAllCommands;
 
     vk::SemaphoreSubmitInfo signal{};
@@ -267,7 +267,7 @@ PresentTarget::Acquisition ExternalTarget::acquire(vk::Semaphore imageAvailable)
     signal.stageMask = vk::PipelineStageFlagBits2::eAllCommands;
 
     vk::SubmitInfo2 submit{};
-    if (acquired.hasBeenPresented) {
+    if (acquired.pendingSignal != SlotSignal::None) {
         submit.waitSemaphoreInfoCount = 1;
         submit.pWaitSemaphoreInfos    = &wait;
     }

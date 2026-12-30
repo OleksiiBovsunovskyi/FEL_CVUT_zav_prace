@@ -77,6 +77,7 @@ private:
     ExternalTarget target_;
     FrameRunner   frames_;
     Renderer      renderer_;
+    CpuTimings    cpuTimings_;
     Releaser              releaser_;
     TextureManager        textures_;
     ShaderLoader          shaders_;
