@@ -49,9 +49,6 @@
       <Border Classes="overlay" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top">
         <stats:StatsRendererView Name="StatsTable" />
       </Border>
-
-      <!-- Frame graph -->
-     
     </Grid>
 
     <!-- Panels over the viewport -->
@@ -71,8 +68,8 @@
           <Border Grid.Row="0" Classes="paneHeader">
             <TextBlock Text="Frame graph" FontWeight="SemiBold" />
           </Border>
-          <Border Grid.Row="1" Classes="overlay" Margin="0,6,0,0" HorizontalAlignment="Left">
-            <stats:StatsGraphView Name="StatsGraph" Width="200" />
+          <Border Grid.Row="1" Classes="overlay" Margin="0,6,0,0" HorizontalAlignment="Stretch">
+            <stats:StatsGraphView Name="StatsGraph" HorizontalAlignment="Stretch" />
           </Border>
         </Grid>
       </sidePane:SidePane>

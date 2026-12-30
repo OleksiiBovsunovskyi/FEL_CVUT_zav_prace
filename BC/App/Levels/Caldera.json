@@ -1,0 +1,21 @@
+{
+   "version": 1,
+   "objects": [{
+         "type": "Caldera",
+         "name": "Caldera",
+         "properties": {
+            "modelPath": "caldera_capital.pmma",
+            "position": [0, 0, 0],
+            "rotation": [0, 0, 0],
+            "scale": [1, 1, 1]
+         }
+      }, {
+         "type": "Player",
+         "name": "Player",
+         "properties": {
+            "position": [6.5499153, 22.32568, -53.984722],
+            "rotation": [175.08954, -44.431194, 180],
+            "scale": [1, 1, 1]
+         }
+      }]
+}
