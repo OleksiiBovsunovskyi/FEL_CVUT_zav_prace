@@ -4,7 +4,7 @@ using Avalonia.Controls;
 namespace AppHost.Stats;
 
 /// <summary>
-/// One graph column per frame sample
+/// One column per frame sample
 /// </summary>
 public partial class StatsGraphView : UserControl
 {
@@ -18,7 +18,8 @@ public partial class StatsGraphView : UserControl
         if (_stats is not null) _stats.SampleAdded -= Append;
 
         _stats = DataContext as StatsVM;
-        Graph.Clear();
+        GpuGraph.Clear();
+        CpuGraph.Clear();
         if (_stats is null) return;
 
         foreach (FrameSample sample in _stats.History) Append(sample);
@@ -27,9 +28,10 @@ public partial class StatsGraphView : UserControl
 
     private void Append(FrameSample sample)
     {
-        var segments = new ColumnSegment[sample.Timings.Count];
-        for (int i = 0; i < segments.Length; i++)
-            segments[i] = new ColumnSegment(StatsPalette.ColorAt(i), sample.Timings[i].Value);
-        Graph.AppendColumn(segments, sample.GpuTotalMs);
+        GpuGraph.AppendColumn(ToSegments(sample.GpuTimings), sample.GpuTotalMs);
+        CpuGraph.AppendColumn(ToSegments(sample.CpuTimings), sample.CpuTotalMs);
     }
+
+    private static ColumnSegment[] ToSegments(IReadOnlyList<StatValue> timings) =>
+        timings.Select((timing, i) => new ColumnSegment(StatsPalette.ColorAt(i), timing.Value)).ToArray();
 }

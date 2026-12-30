@@ -5,7 +5,7 @@ namespace AppHost.Stats;
 /// <summary>Stats row VM</summary>
 public sealed class StatRowVM(string name, int? paletteIndex) : ViewModelBase
 {
-    /// GPU time totals for this row.
+    /// Values over the sample history.
     private double _current;
     private double _average;
     private double _min;

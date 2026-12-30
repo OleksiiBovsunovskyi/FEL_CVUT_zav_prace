@@ -12,10 +12,10 @@ public static class StatsPalette
     [
         Avalonia.Media.Colors.Red, Avalonia.Media.Colors.Orange, Avalonia.Media.Colors.MediumPurple,
         Avalonia.Media.Colors.Gold, Avalonia.Media.Colors.DeepSkyBlue, Avalonia.Media.Colors.ForestGreen,
-        Avalonia.Media.Colors.DodgerBlue,
+        Avalonia.Media.Colors.DodgerBlue, Avalonia.Media.Colors.HotPink, Avalonia.Media.Colors.LightGray,
     ];
 
-    /// <param name="index">timing index in a FrameSample</param>
+    /// <param name="index">index in FrameSample.GpuTimings or FrameSample.CpuTimings</param>
     public static Color ColorAt(int index) => Colors[index % Colors.Length];
 
     /// <summary>Converts a palette index to a brush; </summary>

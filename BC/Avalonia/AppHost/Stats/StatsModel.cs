@@ -10,9 +10,11 @@ public readonly record struct StatValue(string Name, double Value);
 /// One getFrameMetrics reply
 /// </summary>
 /// <param name="Frame">engine frame the reply measures</param>
-public sealed record FrameSample(long Frame, IReadOnlyList<StatValue> Timings, IReadOnlyList<StatValue> Counters)
+public sealed record FrameSample(long Frame, IReadOnlyList<StatValue> GpuTimings, IReadOnlyList<StatValue> CpuTimings,
+                                 IReadOnlyList<StatValue> Counters)
 {
-    public double GpuTotalMs { get; } = Timings.Sum(t => t.Value);
+    public double GpuTotalMs { get; } = GpuTimings.Sum(t => t.Value);
+    public double CpuTotalMs { get; } = CpuTimings.Sum(t => t.Value);
 }
 
 /// <summary>
@@ -23,6 +25,7 @@ public sealed class StatsModel : IDisposable
 {
     private const string FrameMetricsFunction = "getFrameMetrics";
     private const string FrameField = "frame";
+    private const string CpuFieldPrefix = "cpu.";
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(16);
 
     private readonly EditorFunctionPoller _poller;
@@ -50,12 +53,12 @@ public sealed class StatsModel : IDisposable
 
     private void OnResult(EditorCallResult result) => SampleReceived?.Invoke(Parse(result));
 
-    /// <summary>The frame field becomes the frame, Float fields become timings, Int fields become counters; other kinds are skipped.</summary>
     /// TODO: Do this properly, discrimiting by field name, or separating sources on the engine side.
     private static FrameSample Parse(EditorCallResult result)
     {
         long frame = 0;
-        var timings = new List<StatValue>();
+        var gpuTimings = new List<StatValue>();
+        var cpuTimings = new List<StatValue>();
         var counters = new List<StatValue>();
         foreach (EditorField field in result.Fields)
         {
@@ -66,10 +69,13 @@ public sealed class StatsModel : IDisposable
             }
             switch (field.Kind)
             {
-                case EditorValueKind.Float: timings.Add(new(field.Name, field.Value.GetDouble())); break;
+                case EditorValueKind.Float:
+                    bool isCpu = field.Name.StartsWith(CpuFieldPrefix, StringComparison.Ordinal);
+                    (isCpu ? cpuTimings : gpuTimings).Add(new(field.Name, field.Value.GetDouble()));
+                    break;
                 case EditorValueKind.Int: counters.Add(new(field.Name, field.Value.GetInt64())); break;
             }
         }
-        return new FrameSample(frame, timings, counters);
+        return new FrameSample(frame, gpuTimings, cpuTimings, counters);
     }
 }

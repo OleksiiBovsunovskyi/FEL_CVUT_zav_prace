@@ -4,5 +4,15 @@
              xmlns:collumGraph="clr-namespace:AppView.CustomControlls.CollumGraph;assembly=AppView"
              x:Class="AppHost.Stats.StatsGraphView"
              x:DataType="stats:StatsVM">
-  <collumGraph:MultiColumnGraph Name="Graph" ColumnWidth="6" ValueMax="{Binding BudgetMs}" />
+  <Grid RowDefinitions="Auto,*,Auto,*">
+    <!--GPU-->
+    <TextBlock Grid.Row="0" Text="GPU" />
+    <collumGraph:MultiColumnGraph Grid.Row="1" Name="GpuGraph" 
+    ColumnWidth="6" ValueMax="{Binding BudgetMs}" />
+    <!--CPU-->
+    <TextBlock Grid.Row="2" Text="CPU" />
+    <collumGraph:MultiColumnGraph Grid.Row="3" Name="CpuGraph" 
+    ColumnWidth="6" ValueMax="{Binding BudgetMs}" />
+    
+  </Grid>
 </UserControl>

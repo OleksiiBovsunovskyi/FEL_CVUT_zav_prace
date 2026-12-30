@@ -14,7 +14,7 @@ public sealed class StatsVM : ViewModelBase, IDisposable
     public const int HistoryLength = 240;
     public static readonly TimeSpan RowRefreshInterval = TimeSpan.FromMilliseconds(250);
 
-    private readonly StatsModel _model;
+    private readonly StatsModel? _model;
     private readonly Queue<FrameSample> _history = new();
     private long _lastRowRefresh;
     private double _budgetMs = 16.0;
@@ -25,25 +25,36 @@ public sealed class StatsVM : ViewModelBase, IDisposable
         _model.SampleReceived += OnSample;
     }
 
+   public StatsVM(IReadOnlyList<FrameSample> history)
+    {
+        foreach (FrameSample sample in history.TakeLast(HistoryLength)) _history.Enqueue(sample);
+        RefreshRows(history[^1]);
+    }
+
     /// <summary>Raised with each sample after it joins <see cref="History"/>.</summary>
     public event Action<FrameSample>? SampleAdded;
 
     /// <summary>Oldest first.</summary>
     public IReadOnlyCollection<FrameSample> History => _history;
 
-    public StatRowVM GpuTotal { get; } = new("GPU total", null);
+    public StatRowVM GpuTotal { get; } = new("GPU timings (ms)", null);
+    public StatRowVM CpuTotal { get; } = new("CPU timings (ms)", null);
 
-    /// <summary>One row per timing, in sample order; a row's PaletteIndex is its timing index.</summary>
-    public ObservableCollection<StatRowVM> Timings { get; } = [];
+    /// <summary>One row per GPU timing, in sample order; a row's PaletteIndex is its timing index.</summary>
+    public ObservableCollection<StatRowVM> GpuTimings { get; } = [];
+
+    /// <summary>One row per CPU timing, in sample order; a row's PaletteIndex is its timing index.</summary>
+    public ObservableCollection<StatRowVM> CpuTimings { get; } = [];
 
     /// <summary>One row per counter, in sample order.</summary>
     public ObservableCollection<StatRowVM> Counters { get; } = [];
 
-    /// <summary>Frame budget in milliseconds; the graph's full height.</summary>
+    /// <summary>Frame budget in milliseconds; the full height of each graph.</summary>
     public double BudgetMs { get => _budgetMs; set => SetField(ref _budgetMs, value); }
 
     public void Dispose()
     {
+        if (_model is null) return;
         _model.SampleReceived -= OnSample;
         _model.Dispose();
     }
@@ -65,7 +76,9 @@ public sealed class StatsVM : ViewModelBase, IDisposable
     private void RefreshRows(FrameSample latest)
     {
         GpuTotal.Apply(latest.GpuTotalMs, _history.Select(s => s.GpuTotalMs));
-        RefreshSection(Timings, latest.Timings, s => s.Timings, hasPalette: true);
+        CpuTotal.Apply(latest.CpuTotalMs, _history.Select(s => s.CpuTotalMs));
+        RefreshSection(GpuTimings, latest.GpuTimings, s => s.GpuTimings, hasPalette: true);
+        RefreshSection(CpuTimings, latest.CpuTimings, s => s.CpuTimings, hasPalette: true);
         RefreshSection(Counters, latest.Counters, s => s.Counters, hasPalette: false);
     }
 
