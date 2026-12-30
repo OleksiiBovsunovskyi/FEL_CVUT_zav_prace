@@ -29,6 +29,7 @@ public enum EditorValueKind
     Vec3,
     /// <summary>JSON array [x,y,z,w].</summary>
     Quat,
+    String,
 }
 
 public sealed record EditorEnumerator(string Name, long Value);

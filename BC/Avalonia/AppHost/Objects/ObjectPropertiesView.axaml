@@ -54,6 +54,10 @@
                 <numeric:NumericVariableField Value="{Binding Z}" FormatString="0.###" Increment="0.1" MinWidth="60" />
               </StackPanel>
             </DataTemplate>
+            <!-- String properties -->
+            <DataTemplate DataType="objects:StringPropertyVM">
+              <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" KeyDown="OnStringKeyDown" MinWidth="120" />
+            </DataTemplate>
             <!-- Enum properties -->
             <DataTemplate DataType="objects:EnumPropertyVM">
               <ComboBox ItemsSource="{Binding Enumerators}" SelectedItem="{Binding Selected}" MinWidth="120">

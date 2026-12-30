@@ -1,6 +1,4 @@
 using System.Numerics;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace AppView.Editor.Model;
 
@@ -10,12 +8,6 @@ namespace AppView.Editor.Model;
 /// </summary>
 public sealed class EditorClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     private readonly NativeRenderer _renderer;
     private ulong _lastRequestId;
 
@@ -58,6 +50,9 @@ public sealed class EditorClient
     public void SetQuat(ObjectHandle obj, string property, Quaternion value) =>
         _renderer.EditorSetQuat(obj, property, value);
 
+    public void SetString(ObjectHandle obj, string property, string value) =>
+        _renderer.EditorSetString(obj, property, value);
+
     public void Rename(ObjectHandle obj, string name) => _renderer.EditorRename(obj, name);
 
     /// <summary>Queues a function call; the reply raises <see cref="CallResultReceived"/> with the returned id.</summary>
@@ -70,7 +65,7 @@ public sealed class EditorClient
 
     internal void ReceiveObjectsJson(string json)
     {
-        EditorObjectList? objects = Parse<EditorObjectList>(json);
+        EditorObjectList? objects = EditorJson.Parse<EditorObjectList>(json);
         if (objects is null) return;
         Objects = objects;
         ObjectsReceived?.Invoke(objects);
@@ -78,26 +73,13 @@ public sealed class EditorClient
 
     internal void ReceivePropertiesJson(string json)
     {
-        EditorObjectProperties? properties = Parse<EditorObjectProperties>(json);
+        EditorObjectProperties? properties = EditorJson.Parse<EditorObjectProperties>(json);
         if (properties is not null) PropertiesReceived?.Invoke(properties);
     }
 
     internal void ReceiveCallResultJson(EditorRequestId id, string json)
     {
-        EditorCallResult? result = Parse<EditorCallResult>(json);
+        EditorCallResult? result = EditorJson.Parse<EditorCallResult>(json);
         if (result is not null) CallResultReceived?.Invoke(id, result);
-    }
-
-    private static T? Parse<T>(string json) where T : class
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<T>(json, JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            Console.Error.WriteLine($"Editor JSON rejected: {ex.Message}");
-            return null;
-        }
     }
 }

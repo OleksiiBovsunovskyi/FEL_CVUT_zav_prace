@@ -26,6 +26,8 @@ internal sealed class NativeRenderer : IDisposable
     private readonly EditorJsonCallback _onEditorObjects;
     private readonly EditorJsonCallback _onEditorProperties;
     private readonly EditorCallResultCallback _onEditorCallResult;
+    private readonly LevelCallback _onLevelLoaded;
+    private readonly LevelCallback _onLevelSaved;
     private readonly TargetsCreatedCallback _onTargetsCreated;
     private readonly TargetsDestroyedCallback _onTargetsDestroyed;
     private readonly PresentCallback _onPresent;
@@ -40,6 +42,7 @@ internal sealed class NativeRenderer : IDisposable
 
     public unsafe NativeRenderer(
         string dataRoot,
+        string levelFile,
         uint width,
         uint height,
         byte[]? deviceUuid,
@@ -50,12 +53,18 @@ internal sealed class NativeRenderer : IDisposable
         Action<string> onRendererStateUpdated,
         Action<string> onEditorObjects,
         Action<string> onEditorProperties,
-        Action<EditorRequestId, string> onEditorCallResult)
+        Action<EditorRequestId, string> onEditorCallResult,
+        Action<string, bool> onLevelLoaded,
+        Action<string, bool> onLevelSaved)
     {
         _onEditorObjects = (_, jsonPtr) => onEditorObjects(Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
         _onEditorProperties = (_, jsonPtr) => onEditorProperties(Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
         _onEditorCallResult = (_, id, jsonPtr) =>
             onEditorCallResult(id, Marshal.PtrToStringUTF8(jsonPtr) ?? string.Empty);
+        _onLevelLoaded = (_, filePtr, succeeded) =>
+            onLevelLoaded(Marshal.PtrToStringUTF8(filePtr) ?? string.Empty, succeeded != 0);
+        _onLevelSaved = (_, filePtr, succeeded) =>
+            onLevelSaved(Marshal.PtrToStringUTF8(filePtr) ?? string.Empty, succeeded != 0);
         _onTargetsCreated = (_, targetsPtr) =>
         {
             if (targetsPtr == IntPtr.Zero) return;
@@ -81,6 +90,7 @@ internal sealed class NativeRenderer : IDisposable
             onRendererStateUpdated(Marshal.PtrToStringUTF8(statePtr) ?? string.Empty);
 
         IntPtr rootUtf8 = Marshal.StringToCoTaskMemUTF8(dataRoot);
+        IntPtr levelUtf8 = Marshal.StringToCoTaskMemUTF8(levelFile);
         try
         {
             fixed (byte* uuidPtr = deviceUuid)
@@ -88,6 +98,7 @@ internal sealed class NativeRenderer : IDisposable
                 var config = new AppStartConfig
                 {
                     DataRoot = rootUtf8,
+                    LevelFile = levelUtf8,
                     Width = width,
                     Height = height,
                     DeviceUuid = deviceUuid is { Length: 16 } ? (IntPtr)uuidPtr : IntPtr.Zero,
@@ -106,6 +117,8 @@ internal sealed class NativeRenderer : IDisposable
                         OnObjects = Marshal.GetFunctionPointerForDelegate(_onEditorObjects),
                         OnProperties = Marshal.GetFunctionPointerForDelegate(_onEditorProperties),
                         OnCallResult = Marshal.GetFunctionPointerForDelegate(_onEditorCallResult),
+                        OnLevelLoaded = Marshal.GetFunctionPointerForDelegate(_onLevelLoaded),
+                        OnLevelSaved = Marshal.GetFunctionPointerForDelegate(_onLevelSaved),
                     }
                 };
 
@@ -120,6 +133,7 @@ internal sealed class NativeRenderer : IDisposable
         finally
         {
             Marshal.FreeCoTaskMem(rootUtf8);
+            Marshal.FreeCoTaskMem(levelUtf8);
         }
     }
 
@@ -208,6 +222,12 @@ internal sealed class NativeRenderer : IDisposable
         if (editor != IntPtr.Zero) EditorSetQuat(editor, obj, property, value.X, value.Y, value.Z, value.W);
     }
 
+    public void EditorSetString(ObjectHandle obj, string property, string value)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSetString(editor, obj, property, value);
+    }
+
     public void EditorCall(ObjectHandle obj, string function, EditorRequestId id)
     {
         IntPtr editor = _editor;
@@ -218,6 +238,13 @@ internal sealed class NativeRenderer : IDisposable
     {
         IntPtr editor = _editor;
         if (editor != IntPtr.Zero) EditorRename(editor, obj, name);
+    }
+
+    /// <param name="file">full path of the level file</param>
+    public void EditorSaveLevel(string file)
+    {
+        IntPtr editor = _editor;
+        if (editor != IntPtr.Zero) EditorSaveLevel(editor, file);
     }
 
     public void Dispose()
@@ -236,6 +263,9 @@ internal sealed class NativeRenderer : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void EditorCallResultCallback(IntPtr userData, EditorRequestId id, IntPtr json);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void LevelCallback(IntPtr userData, IntPtr file, int succeeded);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void TargetsCreatedCallback(IntPtr userData, IntPtr targets);
@@ -289,12 +319,15 @@ internal sealed class NativeRenderer : IDisposable
         public IntPtr OnObjects;
         public IntPtr OnProperties;
         public IntPtr OnCallResult;
+        public IntPtr OnLevelLoaded;
+        public IntPtr OnLevelSaved;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct AppStartConfig
     {
         public IntPtr DataRoot;
+        public IntPtr LevelFile;
         public uint Width;
         public uint Height;
         public IntPtr DeviceUuid;
@@ -364,6 +397,11 @@ internal sealed class NativeRenderer : IDisposable
         IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property,
         float x, float y, float z, float w);
 
+    [DllImport(Library, EntryPoint = "editor_set_string", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSetString(
+        IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string property,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
+
     [DllImport(Library, EntryPoint = "editor_call", CallingConvention = CallingConvention.Cdecl)]
     private static extern void EditorCall(
         IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string function, EditorRequestId id);
@@ -371,6 +409,9 @@ internal sealed class NativeRenderer : IDisposable
     [DllImport(Library, EntryPoint = "editor_rename", CallingConvention = CallingConvention.Cdecl)]
     private static extern void EditorRename(
         IntPtr editor, ObjectHandle obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+    [DllImport(Library, EntryPoint = "editor_save_level", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void EditorSaveLevel(IntPtr editor, [MarshalAs(UnmanagedType.LPUTF8Str)] string file);
 
     [DllImport(Library, EntryPoint = "engine_last_error",CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr LastErrorPtr();

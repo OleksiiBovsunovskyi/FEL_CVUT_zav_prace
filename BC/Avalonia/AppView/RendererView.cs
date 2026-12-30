@@ -41,7 +41,6 @@ public sealed class RendererView : Control
     private ICompositionGpuInterop? _interop;
     private CompositionDrawingSurface? _surface;
     private CompositionSurfaceVisual? _surfaceVisual;
-    private NativeRenderer? _renderer;
     private PixelSize _requested;
     private string? _error;
     private volatile bool _attached;
@@ -57,10 +56,14 @@ public sealed class RendererView : Control
     {
         Focusable = true;
         ClipToBounds = true;
+        Options = new EditorModel(CreateRenderer, StartLevel);
     }
 
     /// <summary>Folder holding app.dll, Shaders and Assets. Set before the first view is shown.</summary>
     public static string? DataRoot { get; set; }
+
+    /// <summary>Full path of the level file loaded at start. Set before the first view is created.</summary>
+    public static string StartLevel { get; set; } = "";
 
     /// <summary>Text of the failure that stopped the renderer, null while it runs.</summary>
     public string? Error => _error;
@@ -74,10 +77,13 @@ public sealed class RendererView : Control
     /// <summary>Raised on the UI thread when the native renderer reports a new state description.</summary>
     public event Action<string>? RendererStateUpdated;
 
+    /// <summary>Starts and stops this view's renderer.</summary>
+    public EditorModel Options { get; }
+
     /// <summary>Editor channel of the running renderer, null before it starts and after the view detaches.</summary>
     public EditorClient? Editor => _editor;
 
-    /// <summary>Raised on the UI thread when the renderer has started and <see cref="Editor"/> is set.</summary>
+    /// <summary>Raised on the UI thread each time a renderer has started and <see cref="Editor"/> is set.</summary>
     public event Action<EditorClient>? EditorAvailable;
 
     internal static string ResolveDataRoot() =>
@@ -104,8 +110,7 @@ public sealed class RendererView : Control
             _window = null;
         }
         DisposeSlotsOnUiThread();
-        _renderer?.Dispose();
-        _renderer = null;
+        Options.StopRenderer();
         _editor = null;
         ElementComposition.SetElementChildVisual(this, null);
         _surfaceVisual = null;
@@ -122,11 +127,11 @@ public sealed class RendererView : Control
             _surfaceVisual.Size = new Vector(arranged.Width, arranged.Height);
 
         PixelSize pixels = PixelSizeFor(arranged);
-        if (_renderer is null && _interop is not null && pixels.Width > 0 && pixels.Height > 0)
-            Dispatcher.UIThread.Post(() => StartRenderer(PixelSizeFor(Bounds.Size)));
-        else if (_renderer is not null && pixels.Width > 0 && pixels.Height > 0 && pixels != _requested)
+        if (Options.Renderer is null && _interop is not null && pixels.Width > 0 && pixels.Height > 0)
+            Dispatcher.UIThread.Post(StartRenderer);
+        else if (Options.Renderer is { } renderer && pixels.Width > 0 && pixels.Height > 0 && pixels != _requested)
         {
-            _renderer.Resize((uint)pixels.Width, (uint)pixels.Height);
+            renderer.Resize((uint)pixels.Width, (uint)pixels.Height);
             _requested = pixels;
         }
         return arranged;
@@ -162,7 +167,7 @@ public sealed class RendererView : Control
 
             PixelSize initial = PixelSizeFor(Bounds.Size);
             if (initial.Width > 0 && initial.Height > 0)
-                StartRenderer(initial);
+                StartRenderer();
             else
                 InvalidateArrange();
         }
@@ -173,24 +178,30 @@ public sealed class RendererView : Control
         }
     }
 
-    /**
-     * Starts the native renderer with targets of the given size.
-     * @note Does nothing while _interop is unset, the size is empty or the renderer already runs.
-     */
-    private void StartRenderer(PixelSize initial)
+
+    private void StartRenderer()
     {
-        if (_renderer is not null || _interop is not { } interop || !_attached ||
-            initial.Width <= 0 || initial.Height <= 0)
+        PixelSize size = PixelSizeFor(Bounds.Size);
+        if (Options.Renderer is not null || _interop is null || !_attached || size.Width <= 0 || size.Height <= 0)
             return;
+        Options.StartRenderer();
+    }
+
+
+    private NativeRenderer? CreateRenderer(string levelFile)
+    {
         try
         {
+            if (_interop is not { } interop) throw new InvalidOperationException("Avalonia GPU interop is unavailable.");
+            PixelSize size = PixelSizeFor(Bounds.Size);
+            if (size.Width > 0 && size.Height > 0) _requested = size;
             Console.Error.WriteLine(
-                $"RendererView: starting renderer at {initial.Width}x{initial.Height}, {MillisecondsSinceProcessStart()} ms after process start");
-            _requested = initial;
-            _renderer = new NativeRenderer(
+                $"RendererView: starting renderer at {_requested.Width}x{_requested.Height}, {MillisecondsSinceProcessStart()} ms after process start");
+            var renderer = new NativeRenderer(
                 ResolveDataRoot(),
-                (uint)initial.Width,
-                (uint)initial.Height,
+                levelFile,
+                (uint)_requested.Width,
+                (uint)_requested.Height,
                 interop.DeviceUuid,
                 OnTargetsCreated,
                 OnTargetsDestroyed,
@@ -199,14 +210,18 @@ public sealed class RendererView : Control
                 OnRendererStateUpdated,
                 OnEditorObjects,
                 OnEditorProperties,
-                OnEditorCallResult);
-            _editor = new EditorClient(_renderer);
+                OnEditorCallResult,
+                OnLevelLoaded,
+                OnLevelSaved);
+            _error = null;
+            _editor = new EditorClient(renderer);
             EditorAvailable?.Invoke(_editor);
+            return renderer;
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
-            Console.Error.WriteLine($"RendererView renderer start failed: {ex}");
+            OnNativeError(ex.Message);
+            return null;
         }
     }
 
@@ -333,7 +348,7 @@ public sealed class RendererView : Control
 
         if (_detaching || slot is null)
         {
-            _renderer?.RejectSlot(slotIndex);
+            Options.Renderer?.RejectSlot(slotIndex);
             return;
         }
 
@@ -359,7 +374,7 @@ public sealed class RendererView : Control
         CompositionDrawingSurface? surface = _surface;
         if (_detaching || surface is null)
         {
-            _renderer?.RejectSlot(slotIndex);
+            Options.Renderer?.RejectSlot(slotIndex);
             return;
         }
 
@@ -375,9 +390,9 @@ public sealed class RendererView : Control
                 if (!IsCurrentSlot(slotIndex, slot))
                     return;
                 if (t.IsFaulted)
-                    _renderer?.RejectSlot(slotIndex);
+                    Options.Renderer?.RejectSlot(slotIndex);
                 else
-                    _renderer?.ReleaseSlot(slotIndex);
+                    Options.Renderer?.ReleaseSlot(slotIndex);
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -393,7 +408,11 @@ public sealed class RendererView : Control
     {
         _error = message;
         Console.Error.WriteLine($"Native renderer error: {message}");
-        Dispatcher.UIThread.Post(InvalidateVisual);
+        Dispatcher.UIThread.Post(() =>
+        {
+            InvalidateVisual();
+            Options.ReceiveError(message);
+        });
     }
 
     private void OnEditorObjects(string json)
@@ -423,6 +442,26 @@ public sealed class RendererView : Control
         {
             if (_detaching) return;
             _editor?.ReceiveCallResultJson(id, json);
+        });
+    }
+
+    private void OnLevelLoaded(string file, bool succeeded)
+    {
+        if (_detaching) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_detaching) return;
+            Options.ReceiveLevelLoaded(file, succeeded);
+        });
+    }
+
+    private void OnLevelSaved(string file, bool succeeded)
+    {
+        if (_detaching) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_detaching) return;
+            Options.ReceiveLevelSaved(file, succeeded);
         });
     }
 
@@ -482,7 +521,7 @@ public sealed class RendererView : Control
             return;
         }
         if (AsciiOf(e.Key) is not { } ascii) return;
-        if (_keysDown.Add(ascii)) _renderer?.Key(ascii, true);
+        if (_keysDown.Add(ascii)) Options.Renderer?.Key(ascii, true);
         e.Handled = true;
     }
 
@@ -490,7 +529,7 @@ public sealed class RendererView : Control
     {
         base.OnKeyUp(e);
         if (AsciiOf(e.Key) is not { } ascii) return;
-        if (_keysDown.Remove(ascii)) _renderer?.Key(ascii, false);
+        if (_keysDown.Remove(ascii)) Options.Renderer?.Key(ascii, false);
         e.Handled = true;
     }
 
@@ -498,7 +537,7 @@ public sealed class RendererView : Control
     {
         base.OnLostFocus(e);
         ReleaseCursor();
-        foreach (byte ascii in _keysDown) _renderer?.Key(ascii, false);
+        foreach (byte ascii in _keysDown) Options.Renderer?.Key(ascii, false);
         _keysDown.Clear();
     }
 
@@ -519,7 +558,7 @@ public sealed class RendererView : Control
         int dx = screenPos.X - _captureCenter.X;
         int dy = screenPos.Y - _captureCenter.Y;
         if (dx == 0 && dy == 0) return;
-        _renderer?.MouseMove(dx, dy);
+        Options.Renderer?.MouseMove(dx, dy);
         SetCursorPos(_captureCenter.X, _captureCenter.Y);
     }
 
@@ -527,7 +566,7 @@ public sealed class RendererView : Control
     {
         base.OnPointerWheelChanged(e);
         if (e.Delta.Y == 0) return;
-        _renderer?.MouseWheel((float)e.Delta.Y);
+        Options.Renderer?.MouseWheel((float)e.Delta.Y);
         e.Handled = true;
     }
 

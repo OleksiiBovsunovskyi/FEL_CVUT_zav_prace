@@ -1,3 +1,4 @@
+using AppHost.Levels;
 using AppHost.Objects;
 using AppHost.Stats;
 using AppView.Editor.Model;
@@ -7,6 +8,7 @@ namespace AppHost;
 
 public partial class MainWindow : Window
 {
+    private readonly LevelsVM _levels;
     private ObjectsModel? _objectsModel;
     private ObjectsVM? _objects;
     private ObjectPropertiesVM? _objectProperties;
@@ -16,9 +18,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Renderer.CursorCapturedChanged += UpdateInputState;
-        UpdateInputState(Renderer.IsCursorCaptured);
-        Renderer.RendererStateUpdated += UpdateRendererStatus;
+        _levels = new LevelsVM(Renderer.Options);
+        Levels.DataContext = _levels;
 
         Renderer.EditorAvailable += ConnectEditor;
         if (Renderer.Editor is { } editor) ConnectEditor(editor);
@@ -30,6 +31,7 @@ public partial class MainWindow : Window
         _csv = null;
         _stats?.Dispose();
         _stats = null;
+        _levels.Dispose();
         ReleaseObjects();
         base.OnClosed(e);
     }
@@ -63,10 +65,4 @@ public partial class MainWindow : Window
         _objectsModel?.Dispose();
         _objectsModel = null;
     }
-
-    private void UpdateInputState(bool captured) =>
-        InputState.Text = $"Input state (TAB): {(captured ? "Captured" : "Released")}";
-
-    private void UpdateRendererStatus(string state) =>
-        RendererStatus.Text = $"Renderer: {state}";
 }

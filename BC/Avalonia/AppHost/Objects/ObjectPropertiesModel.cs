@@ -82,6 +82,12 @@ public sealed class ObjectPropertiesModel : IDisposable
         Refresh();
     }
 
+    public void SetString(string property, string value)
+    {
+        _client.SetString(Handle, property, value);
+        Refresh();
+    }
+
     /// <summary>Queues a call of the named function.</summary>
     /// <returns>the reply, completed on the UI thread; never completed when the model is disposed first</returns>
     public Task<EditorCallResult> Call(string function)

@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:levels="using:AppHost.Levels"
+             x:Class="AppHost.Levels.LevelsUIView"
+             x:DataType="levels:LevelsVM">
+  <StackPanel Spacing="6">
+    <TextBlock Text="{Binding LevelFile}" ToolTip.Tip="{Binding LevelFile}" TextTrimming="PrefixCharacterEllipsis" />
+    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+      <Button Grid.Column="0" Content="Load..." Click="OnLoadClick" IsEnabled="{Binding CanLoad}"
+              ToolTip.Tip="Opens a level file; unsaved changes are lost"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+      <Button Grid.Column="1" Content="Save" Command="{Binding Save}" IsEnabled="{Binding CanSave}"
+              ToolTip.Tip="Replaces the loaded level file"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+      <Button Grid.Column="2" Content="Save as..." Click="OnSaveAsClick" IsEnabled="{Binding CanSaveAs}"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+    </Grid>
+    <TextBlock Text="{Binding Status}" Opacity="0.6" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

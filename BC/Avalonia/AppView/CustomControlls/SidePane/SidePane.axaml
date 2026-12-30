@@ -1,0 +1,64 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sidePane="using:AppView.CustomControlls.SidePane">
+  <!-- Preview -->
+  <Design.PreviewWith>
+    <Border Padding="20" Background="#151515">
+      <StackPanel Orientation="Horizontal" Spacing="40" Height="240">
+        <sidePane:SidePane Width="220">
+          <Border Background="#383838" Padding="8">
+            <TextBlock Text="Pane content" />
+          </Border>
+        </sidePane:SidePane>
+        <sidePane:SidePane Width="220" IsOpen="False">
+          <Border Background="#383838" Padding="8">
+            <TextBlock Text="Pane content" />
+          </Border>
+        </sidePane:SidePane>
+      </StackPanel>
+    </Border>
+  </Design.PreviewWith>
+ <!--="End Previw"-->
+
+  <ControlTheme x:Key="SidePaneButton" TargetType="ToggleButton">
+    <Setter Property="Background" Value="#B3242424" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}">
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="#4A4A4A" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type sidePane:SidePane}" TargetType="sidePane:SidePane">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <DockPanel Name="Root">
+         <ToggleButton DockPanel.Dock="Right"
+                  
+                        VerticalAlignment="Center" Focusable="False"
+                       Theme="{StaticResource SidePaneButton}"
+                       IsChecked="{TemplateBinding IsOpen, Mode=TwoWay}">
+           <TextBlock Name="Arrow" Text="&lt;" FontSize="16" Margin="3" />
+         </ToggleButton>
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            IsVisible="{TemplateBinding IsOpen}" />
+        </DockPanel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^[IsOpen=False]">
+      <Style Selector="^ /template/ DockPanel#Root">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+      </Style>
+      <Style Selector="^ /template/ TextBlock#Arrow">
+        <Setter Property="Text" Value="&gt;" />
+      </Style>
+    </Style>
+  </ControlTheme>
+</ResourceDictionary>

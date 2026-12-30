@@ -1,8 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:levels="using:AppHost.Levels"
         xmlns:objects="using:AppHost.Objects"
         xmlns:appView="using:AppView"
         xmlns:stats="using:AppHost.Stats"
+        xmlns:sidePane="clr-namespace:AppView.CustomControlls.SidePane;assembly=AppView"
         x:Class="AppHost.MainWindow"
         Title="Render" Width="1280" Height="720"
         Background="#151515">
@@ -21,20 +23,27 @@
     </Style>
   </Window.Styles>
 
-  <Grid ColumnDefinitions="*,4,340">
-    <!-- Viewport with overlays -->
-    <Grid Grid.Column="0">
-      <appView:RendererView x:Name="Renderer" />
-
-      <!-- Input and renderer state -->
-      <StackPanel Spacing="4" Margin="10" HorizontalAlignment="Left" VerticalAlignment="Top">
-        <Border Classes="overlay" HorizontalAlignment="Left">
-          <TextBlock Name="InputState" Text="Input state (TAB): __NO INPUT STATE SET__" />
-        </Border>
-        <Border Classes="overlay" HorizontalAlignment="Left">
-          <TextBlock Name="RendererStatus" Text="Renderer: starting" />
-        </Border>
+  <Grid ColumnDefinitions="260,4,*,4,340">
+    <!-- Level file -->
+    <DockPanel Grid.Column="0" Background="#383838">
+      <Border DockPanel.Dock="Top" Classes="paneHeader">
+        <TextBlock Text="Editor options" FontWeight="SemiBold" />
+      </Border>
+      <Border DockPanel.Dock="Top" Classes="paneHeader">
+      </Border>
+      <StackPanel>
+      <Expander VerticalAlignment="Top" HorizontalAlignment="Stretch"
+       Header="Levels" IsExpanded="True" Margin="0">
+        <levels:LevelsUIView Name="Levels" />
+      </Expander>
       </StackPanel>
+      <!--      <levels:LevelsUIView Name="Levels" Margin="6" VerticalAlignment="Top" /> !-->
+    </DockPanel>
+
+    <GridSplitter Grid.Column="1" Background="#0A0A0A" ResizeDirection="Columns" />
+    <!-- Viewport with overlays -->
+    <Grid Grid.Column="2">
+      <appView:RendererView x:Name="Renderer" />
 
       <!-- Stats -->
       <Border Classes="overlay" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top">
@@ -42,15 +51,37 @@
       </Border>
 
       <!-- Frame graph -->
-      <Border Classes="overlay" Margin="10" HorizontalAlignment="Left" VerticalAlignment="Bottom">
-        <stats:StatsGraphView Name="StatsGraph" Width="200" Height="200" />
-      </Border>
+     
     </Grid>
 
-    <GridSplitter Grid.Column="1" Background="#0A0A0A" ResizeDirection="Columns" />
+    <!-- Panels over the viewport -->
+    <Grid Grid.Column="2" ColumnDefinitions="3*,7*" RowDefinitions="7*,3*">
+      <!-- Renderer options -->
+      <sidePane:SidePane Grid.Row="0" Grid.Column="0">
+        <StackPanel Spacing="6" Background="Black" Opacity="0.7">
+          <Border Classes="paneHeader">
+            <TextBlock Text="Renderer options" FontWeight="SemiBold" />
+          </Border>
+        </StackPanel>
+      </sidePane:SidePane>
+
+      <!-- Frame graph -->
+      <sidePane:SidePane Grid.Row="1" Grid.Column="0">
+        <Grid RowDefinitions="Auto,*" Background="Black" Opacity="0.7">
+          <Border Grid.Row="0" Classes="paneHeader">
+            <TextBlock Text="Frame graph" FontWeight="SemiBold" />
+          </Border>
+          <Border Grid.Row="1" Classes="overlay" Margin="0,6,0,0" HorizontalAlignment="Left">
+            <stats:StatsGraphView Name="StatsGraph" Width="200" />
+          </Border>
+        </Grid>
+      </sidePane:SidePane>
+    </Grid>
+
+    <GridSplitter Grid.Column="3" Background="#0A0A0A" ResizeDirection="Columns" />
 
     <!-- Reflected objects and the selected object's properties -->
-    <Grid Grid.Column="2" Background="#383838" RowDefinitions="*,4,2*">
+    <Grid Grid.Column="4" Background="#383838" RowDefinitions="*,4,2*">
       <DockPanel Grid.Row="0">
         <Border DockPanel.Dock="Top" Classes="paneHeader">
           <TextBlock Text="Objects" FontWeight="SemiBold" />

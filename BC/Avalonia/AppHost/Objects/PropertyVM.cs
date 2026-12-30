@@ -44,6 +44,7 @@ public abstract class PropertyVM : ViewModelBase
             EditorValueKind.Enum => new EnumPropertyVM(model, property.Name),
             EditorValueKind.Vec3 => new Vec3PropertyVM(model, property.Name),
             EditorValueKind.Quat => new RotationPropertyVM(model, property.Name),
+            EditorValueKind.String => new StringPropertyVM(model, property.Name),
             _ => null,
         };
 
@@ -209,6 +210,26 @@ public sealed class RotationPropertyVM(ObjectPropertiesModel model, string name)
 
     protected override void Send(ObjectPropertiesModel model, string name, Vector3 value) =>
         model.SetQuat(name, EulerRotation.ToQuaternion(value));
+}
+
+public sealed class StringPropertyVM(ObjectPropertiesModel model, string name)
+    : PropertyVM(model, name, EditorValueKind.String)
+{
+    private string _value = "";
+
+    public string? Value
+    {
+        get => _value;
+        set
+        {
+            string next = value ?? "";
+            if (!SetField(ref _value, next)) return;
+            Commit((m, n) => m.SetString(n, next));
+        }
+    }
+
+    protected override void ApplyValue(EditorProperty property) =>
+        Value = property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : "";
 }
 
 public sealed class EnumPropertyVM(ObjectPropertiesModel model, string name)

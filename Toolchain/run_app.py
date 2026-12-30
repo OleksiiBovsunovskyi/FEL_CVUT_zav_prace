@@ -1,4 +1,4 @@
-"""Runs the built Avalonia AppHost against the built native app.dll."""
+"""Runs a built Avalonia host against the built native app.dll."""
 
 from __future__ import annotations
 
@@ -11,26 +11,35 @@ from typing import Sequence
 
 from build_app import (
     BuildConfig,
-    apphost_exe_path,
+    host_exe_path,
+    host_project_path,
     resolve_build_dir,
 )
 from toolchain import REPO_ROOT, toolchain_env
+
+START_LEVEL: Path = REPO_ROOT / "BC" / "App" / "Levels" / "Default.json"
 
 
 @dataclass(frozen=True)
 class RunOptions:
     config: BuildConfig
     build_dir: Path
+    host_project: Path
 
 
 def parse_args(argv: Sequence[str]) -> RunOptions:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Run the built Avalonia AppHost."
+        description="Run a built Avalonia host."
     )
     parser.add_argument(
         "--release",
         action="store_true",
-        help="Run Release AppHost against cmake-build-release/bin.",
+        help="Run the Release host against cmake-build-release/bin.",
+    )
+    parser.add_argument(
+        "--no-editor",
+        action="store_true",
+        help="Run AppHostNoEditor, which only shows the rendered image and forwards input.",
     )
     parser.add_argument(
         "--build-dir",
@@ -44,26 +53,27 @@ def parse_args(argv: Sequence[str]) -> RunOptions:
     return RunOptions(
         config=config,
         build_dir=resolve_build_dir(config, ns.build_dir),
+        host_project=host_project_path(bool(ns.no_editor)),
     )
 
 
 def main(argv: Sequence[str]) -> int:
     options: RunOptions = parse_args(argv)
-    exe_path: Path = apphost_exe_path(options.config)
+    exe_path: Path = host_exe_path(options.host_project, options.config)
     data_root: Path = options.build_dir / "bin"
     native_dll: Path = data_root / "app.dll"
 
     if not exe_path.is_file():
-        print(f"AppHost executable not found: {exe_path} (run build_app.cmd first)", file=sys.stderr)
+        print(f"Host executable not found: {exe_path} (run build_app.cmd first)", file=sys.stderr)
         return 1
     if not native_dll.is_file():
         print(f"Native DLL not found: {native_dll} (run build_app.cmd first)", file=sys.stderr)
         return 1
 
     log_path: Path = options.build_dir / "apphost.log"
-    print(f"AppHost output is also written to {log_path}", flush=True)
+    print(f"Host output is also written to {log_path}", flush=True)
     process: subprocess.Popen[bytes] = subprocess.Popen(
-        [str(exe_path), str(data_root)],
+        [str(exe_path), str(data_root), str(START_LEVEL)],
         cwd=REPO_ROOT,
         env=toolchain_env(),
         stdout=subprocess.PIPE,
