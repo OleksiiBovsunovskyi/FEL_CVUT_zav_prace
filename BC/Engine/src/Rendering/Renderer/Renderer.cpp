@@ -120,7 +120,8 @@ void Renderer::render(Frame::Recording& recording,
                       std::span<const uint32_t> changed,
                       const glm::mat4& viewProjection,
                       const glm::vec3& cameraPosition,
-                      GpuPtr<GPUMaterial> materials) {
+                      GpuPtr<GPUMaterial> materials,
+                      CpuTimings& cpuTimings) {
     timings_.beginFrame(recording);
 
     if (depthPyramidCounterUnset_) {
@@ -145,10 +146,13 @@ void Renderer::render(Frame::Recording& recording,
             .useTaskShaderCulling = settings_.bUseTaskShaderCulling,
         },
         FRAME_DATA_READ);
+    cpuTimings.mark(&CpuMetrics::writeFrameData);
+
     //Push changed instances to gpu
     const PreparedMeshDraw meshDraw =
         meshDrawResources_.prepare(recording, instances, changed, frame, textures_->set(),
                                    depthPyramid.sampledSlot(), timings_);
+    cpuTimings.mark(&CpuMetrics::prepareMeshDraw);
 
     //Mesh shader samples depth pyramid, we need to transition it for the draw passes
     depthPyramid.image().use(recording.commandBuffer(), DEPTH_PYRAMID_SAMPLED_READ);
@@ -192,6 +196,7 @@ void Renderer::render(Frame::Recording& recording,
     
     //Write stat for the frame end
     drawStats_.endFrame(recording);
+    cpuTimings.mark(&CpuMetrics::recordPasses);
 }
 
 bool Renderer::resize(vk::Extent2D extent) {

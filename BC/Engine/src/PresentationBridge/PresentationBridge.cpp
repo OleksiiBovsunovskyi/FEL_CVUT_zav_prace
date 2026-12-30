@@ -1,6 +1,7 @@
 module;
 
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -68,9 +69,10 @@ bool PresentationBridge::stopRequested() const {
 void PresentationBridge::resetSlots(uint32_t count) {
     {
         std::lock_guard lock(slotMutex_);
-        slotFree_.assign(count, true);
-        slotPresented_.assign(count, false);
-        nextSlot_        = 0;
+        freeSlots_.clear();
+        for (uint32_t index = 0; index < count; ++index)
+            freeSlots_.push_back({.index = index, .pendingSignal = SlotSignal::None});
+        slotCount_       = count;
         targetsRejected_ = false;
     }
     slotCv_.notify_all();
@@ -79,33 +81,36 @@ void PresentationBridge::resetSlots(uint32_t count) {
 SlotAcquisition PresentationBridge::acquireSlot() {
     std::unique_lock lock(slotMutex_);
     slotCv_.wait(lock, [this] {
-        return stopRequested_ || targetsRejected_ || (!slotFree_.empty() && slotFree_[nextSlot_]);
+        return stopRequested_ || targetsRejected_ || !freeSlots_.empty();
     });
     if (stopRequested_) return {SlotAcquisitionStatus::Stopped, {}};
     if (targetsRejected_) return {SlotAcquisitionStatus::TargetsRejected, {}};
 
-    const uint32_t slot = nextSlot_;
-    slotFree_[slot]     = false;
-    nextSlot_           = (nextSlot_ + 1) % static_cast<uint32_t>(slotFree_.size());
-    return {SlotAcquisitionStatus::Acquired,
-            AcquiredSlot{.index = slot, .hasBeenPresented = slotPresented_[slot]}};
+    const AcquiredSlot slot = freeSlots_.front();
+    freeSlots_.pop_front();
+    return {SlotAcquisitionStatus::Acquired, slot};
 }
 
 void PresentationBridge::presentSlot(uint32_t slotIndex) {
-    {
-        std::lock_guard lock(slotMutex_);
-        if (slotIndex < slotPresented_.size()) slotPresented_[slotIndex] = true;
-    }
     if (handlers_.onPresent)
         handlers_.onPresent(slotIndex);
     else
-        releaseSlot(slotIndex);
+        discardSlot(slotIndex);
 }
 
 void PresentationBridge::releaseSlot(uint32_t slotIndex) {
+    addFreeSlot({.index = slotIndex, .pendingSignal = SlotSignal::AvaloniaDone});
+}
+
+void PresentationBridge::discardSlot(uint32_t slotIndex) {
+    addFreeSlot({.index = slotIndex, .pendingSignal = SlotSignal::RenderDone});
+}
+
+void PresentationBridge::addFreeSlot(AcquiredSlot slot) {
     {
         std::lock_guard lock(slotMutex_);
-        if (slotIndex < slotFree_.size()) slotFree_[slotIndex] = true;
+        if (slot.index >= slotCount_) return;
+        freeSlots_.push_back(slot);
     }
     slotCv_.notify_one();
 }
@@ -113,7 +118,7 @@ void PresentationBridge::releaseSlot(uint32_t slotIndex) {
 void PresentationBridge::rejectSlot(uint32_t slotIndex) {
     {
         std::lock_guard lock(slotMutex_);
-        if (slotIndex >= slotFree_.size()) return;
+        if (slotIndex >= slotCount_) return;
         targetsRejected_ = true;
     }
     slotCv_.notify_all();
@@ -152,6 +157,10 @@ const char* PresentationBridge::lastError() {
 //Engine API for the presentation layer
 ENGINE_API void engine_release_slot(PresentationBridge* bridge, uint32_t slotIndex) {
     if (bridge) bridge->releaseSlot(slotIndex);
+}
+
+ENGINE_API void engine_discard_slot(PresentationBridge* bridge, uint32_t slotIndex) {
+    if (bridge) bridge->discardSlot(slotIndex);
 }
 
 ENGINE_API void engine_reject_slot(PresentationBridge* bridge, uint32_t slotIndex) {

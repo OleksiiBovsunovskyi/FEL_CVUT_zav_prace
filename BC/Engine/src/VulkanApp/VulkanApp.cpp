@@ -86,9 +86,12 @@ void VulkanApp::run() {
     std::vector<KeyReport> keys;
     LapTimer firstFrameTimer("VulkanApp::run");
     bool firstFrameLogged = false;
+    cpuTimings_.start();
     while (!bridge_->stopRequested() && !frames_.deviceLost()) {
         releaser_.setLastSubmittedFrameSerial(frames_.submittedSerial());
         releaser_.releaseCompleted(frames_.getCompletedSerial());
+        cpuTimings_.mark(&CpuMetrics::releaseResources);
+
         notifyAppStateUpdate("Taking input...");
         MouseDelta mouse{};
         bridge_->takeInput(keys, mouse);
@@ -96,18 +99,30 @@ void VulkanApp::run() {
         if (mouse.dx != 0.0f || mouse.dy != 0.0f) input_.pushMouseMove(mouse.dx, mouse.dy);
         input_.pushMouseWheel(mouse.wheel);
         keys.clear();
+        cpuTimings_.mark(&CpuMetrics::input);
+
         if (beforeFrame_) {
             notifyAppStateUpdate("Running before-frame handler...");
             beforeFrame_(scene_);
+            cpuTimings_.mark(&CpuMetrics::beforeFrameHandler);
         }
 
         dispatchInput();
+        cpuTimings_.mark(&CpuMetrics::input);
+
         notifyAppStateUpdate("Running tick...");
         scene_.tick(elapseFrame());
+        cpuTimings_.mark(&CpuMetrics::sceneTick);
+
         notifyAppStateUpdate("Drawing frame...");
-        frames_.drawFrame([this](Frame::Recording& recording) {
+        bool recorded = false;
+        frames_.drawFrame([this, &recorded](Frame::Recording& recording) {
+            cpuTimings_.mark(&CpuMetrics::waitForFrame);
+            recorded = true;
             recordFrame(recording);
         });
+        /* drawFrame() returns without recording when no target image was acquired. */
+        cpuTimings_.mark(recorded ? &CpuMetrics::submitAndPresent : &CpuMetrics::waitForFrame);
         if (!firstFrameLogged) {
             firstFrameTimer.lap("first frame");
             firstFrameLogged = true;
@@ -147,7 +162,7 @@ void VulkanApp::recordFrame(Frame::Recording& recording) {
         buffers_.staticBase<StaticBufferKind::Materials>();
     if (!camera) {
         renderer_.render(recording, {}, changed, glm::mat4{1.0f}, glm::vec3{0.0f},
-                         materials);
+                         materials, cpuTimings_);
         return;
     }
 
@@ -156,7 +171,7 @@ void VulkanApp::recordFrame(Frame::Recording& recording) {
                          static_cast<float>(std::max(extent.height, 1u));
     renderer_.render(recording, drawList.getItems(), changed,
                      camera->viewProjection(aspect), camera->worldPosition(),
-                     materials);
+                     materials, cpuTimings_);
 }
 
 void VulkanApp::cleanup() {

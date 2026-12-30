@@ -2,6 +2,7 @@ module;
 
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -41,9 +42,17 @@ export struct MouseDelta {
     float wheel = 0.0f;
 };
 
+/// Exported semaphore of a free slot that is signalled and has no waiter yet.
+export enum class SlotSignal {
+    None,
+    RenderDone,
+    AvaloniaDone,
+};
+
 export struct AcquiredSlot {
-    uint32_t index;
-    bool     hasBeenPresented;
+    uint32_t   index;
+    /// Semaphore the next use of the slot's image has to wait on.
+    SlotSignal pendingSignal;
 };
 
 export enum class SlotAcquisitionStatus {
@@ -74,7 +83,7 @@ public:
         /// Returns once the host has finished importing every handle; the handles are closed afterwards.
         std::function<void(const EngineTargetSet& targets)> onTargetsCreated;
         std::function<void()> onTargetsDestroyed;
-        /// Empty: a presented slot is released at once.
+        /// Empty: a presented slot is discarded at once.
         std::function<void(uint32_t slotIndex)> onPresent;
         std::function<void(const std::string& message)> onError;
         std::function<void(const std::string& newState)> onRendererStateUpdated;
@@ -103,7 +112,7 @@ public:
     void resetSlots(uint32_t count);
     /**
      * Blocks until a slot is free, a slot is rejected, or a stop is requested.
-     * @return the next free slot, marked in use, when status is Acquired.
+     * @return the slot that has been free the longest, marked in use, when status is Acquired.
      */
     [[nodiscard]] SlotAcquisition acquireSlot();
     void presentSlot(uint32_t slotIndex);
@@ -112,6 +121,11 @@ public:
      * @param slotIndex slot of the current set.
      */
     void releaseSlot(uint32_t slotIndex);
+    /**
+     * The host skipped a presented slot;
+     * @param slotIndex slot of the current set.
+     */
+    void discardSlot(uint32_t slotIndex);
     /**
      * The host could not consume a presented slot; its semaphores are in an unknown state.
      * @param slotIndex slot of the current set.
@@ -130,6 +144,8 @@ public:
     [[nodiscard]] static const char* lastError();
 
 private:
+    void addFreeSlot(AcquiredSlot slot);
+
     Handlers handlers_;
 
     mutable std::mutex     inputMutex_;
@@ -139,9 +155,9 @@ private:
 
     mutable std::mutex      slotMutex_;
     std::condition_variable slotCv_;
-    std::vector<bool>       slotFree_;
-    std::vector<bool>       slotPresented_;
-    uint32_t                nextSlot_        = 0;
+
+    std::deque<AcquiredSlot> freeSlots_;
+    uint32_t                slotCount_       = 0;
     bool                    stopRequested_   = false;
     bool                    targetsRejected_ = false;
 };

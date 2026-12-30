@@ -6,6 +6,29 @@ module;
 
 export module Metrics;
 
+
+export struct CLASS() CpuMetrics {
+    /// Release of GPU resources retired by completed submissions.
+    PROPERTY() float releaseResources   = 0.0f;
+    /// Host input taken and dispatched to the Scene.
+    PROPERTY() float input              = 0.0f;
+    /// VulkanApp::setBeforeFrameHandler() handler.
+    PROPERTY() float beforeFrameHandler = 0.0f;
+    PROPERTY() float sceneTick          = 0.0f;
+    /// Wait for the frame-in-flight slot and for a free target image.
+    PROPERTY() float waitForFrame       = 0.0f;
+    /// GPU stats readback and GPUFrameData write.
+    PROPERTY() float writeFrameData     = 0.0f;
+    /// Upload of changed instances, recording of the scatter and draw command passes.
+    PROPERTY() float prepareMeshDraw    = 0.0f;
+    /// Recording of the draw passes and the depth pyramid build.
+    PROPERTY() float recordPasses       = 0.0f;
+    PROPERTY() float submitAndPresent   = 0.0f;
+};
+
+/// CPU milliseconds field of CpuMetrics.
+export using CpuTiming = float CpuMetrics::*;
+
 /**
  * Every per-frame measurement;
  * zero for a measurement not taken that frame.
@@ -20,6 +43,8 @@ export struct CLASS() FrameMetrics {
     PROPERTY() float drawPass          = 0.0f;
     PROPERTY() float meshDraw          = 0.0f;
     PROPERTY() float drawCallback      = 0.0f;
+
+    PROPERTY() CpuMetrics cpu{};
 
     PROPERTY() int32_t instances          = 0;
     PROPERTY() int32_t instancesDrawn     = 0;
